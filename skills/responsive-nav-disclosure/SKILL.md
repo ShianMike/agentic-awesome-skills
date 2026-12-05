@@ -1,0 +1,73 @@
+---
+name: responsive-nav-disclosure
+description: "Build and verify an accessible responsive navigation disclosure: button state, keyboard toggle, focus order, and breakpoint behavior. Use when a nav collapses to a toggle below a breakpoint."
+category: design
+risk: critical
+source: self
+source_type: self
+date_added: "2026-12-05"
+author: ShianMike
+tags: [responsive, navigation, accessibility, keyboard, aria, css, frontend]
+---
+
+# Responsive navigation disclosure
+
+## Overview
+
+Implement a header navigation that collapses behind a toggle button below a breakpoint and expands inline above it, with behavior a keyboard or screen-reader user can verify: the button reports its state (`aria-expanded`), the collapsed panel is removed from the tab order instead of merely painted away, the toggle works from the keyboard, and the desktop layout ignores the collapsed state. The skill includes a runnable browser fixture that measures each claim instead of trusting the markup.
+
+## When to Use
+
+- A header nav must collapse behind a hamburger or "Menu" button on narrow viewports and show inline links on wide ones.
+- A review reports that tab focus disappears into hidden nav links, or that the button state is never announced.
+- Use this skill when the primary outcome is the nav's own behavior. For a whole-page accessibility audit, or unrelated controls, use `fixing-accessibility` or `better-accessibility`; for Apple-platform menu conventions use `hig-components-menus`.
+
+## Prerequisites
+
+- The current nav markup, the project's collapse breakpoint, and the project's styling system (plain CSS is used in the fixture; translate to the project's tokens or Tailwind utilities).
+- A Chromium/WebKit/Firefox-capable browser automation runner such as Playwright for the verification step. No network access, accounts, or external data are required; the fixture is synthetic and local.
+
+## How It Works
+
+### 1. Establish the inputs
+
+Read the existing header nav: element structure, the media query that switches layouts, and how the collapsed panel is currently hidden. If there is no breakpoint yet, choose one from the design (the fixture uses 720px) and record it.
+
+### 2. Implement the disclosure
+
+- Toggle with a native `<button type="button">` carrying `aria-expanded="false"` and `aria-controls` pointing at the panel's `id`. Native buttons already fire Enter and Space; do not rebuild them with `div` plus click handlers.
+- Hide the collapsed panel with `display: none` (or the `hidden` attribute), never with `opacity: 0`, `visibility: hidden`-free tricks, or off-screen positioning: only `display: none` and `visibility: hidden` remove the links from the tab order.
+- Open and close by toggling the panel's `hidden` state and syncing `aria-expanded` in one place. Set `hidden` only inside the collapsed-width media query so a wide viewport always shows the links regardless of stored state.
+- Keep the browser's `:focus-visible` ring on the button and the links; do not add `outline: none` without a visible replacement.
+
+### 3. Verify the result
+
+Run the reference fixture's Playwright script against your page or the included corrected fixture. It measures, at 375px and 1280px: initial `aria-expanded`, click toggle state plus panel geometry, Enter/Space toggling, that `Tab` from the collapsed toggle skips the hidden links, a non-`none` computed focus ring after keyboard focus, and that the desktop layout shows links with the toggle gone. Report any assertion that could not be measured, including untested browsers or screen readers.
+
+## Examples
+
+```text
+User request: "Below 720px our nav becomes a hamburger. Tabbing goes through invisible links and screen readers never say whether it's open."
+Inputs: existing header nav markup and breakpoint; Playwright 1.x with a local Chromium.
+Expected result: collapsed panel is display:none and skipped by Tab; button exposes and updates aria-expanded; desktop width always shows the links; all fixture assertions pass.
+```
+
+The runnable fixture, a naive baseline that fails it, and the exact commands are in [verify-responsive-nav.md](references/verify-responsive-nav.md).
+
+## Limitations
+
+- Covers a single disclosure panel, not multi-level or flyout menus, mega-menus, or tabs; those need the APG pattern for their own widget type.
+- Does not cover scroll containment, focus trapping (a nav panel is not a modal — do not trap focus in it), or sticky-header overlap; see `better-accessibility` and `better-layout` for those.
+- Fixture assertions run in headless Chromium with synthetic content; VoiceOver, NVDA and TalkBack behavior is not measured by the script and must be checked separately if required.
+- Do not infer that passing the fixture means the whole page is WCAG conformant; it verifies only the nav behaviors listed above.
+
+## Safety and side effects
+
+The workflow edits project frontend files (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. The verification runs a local browser against synthetic local fixtures: no network, no accounts, no external data, no deployments. Do not commit generated `.tmp/` outputs.
+
+## Sources and related skills
+
+- MDN: [`aria-expanded`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Attributes/aria-expanded), [`:focus-visible`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible), [`<button>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button)
+- WAI-ARIA Authoring Practices Guide: [Disclosure nav menu example](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)
+- WCAG 2.2: [2.4.3 Focus Order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html), [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)
+- Related skills: `fixing-accessibility`, `better-accessibility`, `better-layout`, `hig-components-menus`
