@@ -1,0 +1,15 @@
+PASS 375px: toggle exposes aria-expanded="false" initially
+PASS 375px: toggle is visible
+PASS 375px: collapsed panel is not displayed
+PASS 375px: click opens panel and sets aria-expanded="true"
+PASS 375px: second click closes panel and sets aria-expanded="false"
+PASS 375px: Enter opens panel (aria-expanded="true")
+PASS 375px: keyboard focus keeps a visible outline (not none)
+PASS 375px: Enter closes panel (aria-expanded="false")
+PASS 375px: Space opens panel (aria-expanded="true")
+PASS 375px: Tab from collapsed toggle skips hidden nav links
+PASS 1280px: toggle is not displayed
+PASS 1280px: links are visible even while stored state is collapsed
+PASS 1280px: first nav link accepts focus
+ALL CHECKS PASSED
+corrected exit=0

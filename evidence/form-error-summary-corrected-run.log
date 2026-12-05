@@ -1,0 +1,10 @@
+PASS failed submit shows an error summary
+PASS focus moves to the summary after the failed submit
+PASS summary lists one link per failed field (2)
+PASS failed fields are marked aria-invalid="true"
+PASS inline error is wired with aria-describedby
+PASS typed values survive the failed submit
+PASS summary link activation focuses the failing field
+PASS corrected submit clears the summary and field marks
+ALL CHECKS PASSED
+corrected exit=0

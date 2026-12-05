@@ -1,0 +1,10 @@
+FAIL failed submit shows an error summary
+FAIL focus moves to the summary after the failed submit
+FAIL summary lists one link per failed field (2)
+FAIL failed fields are marked aria-invalid="true"
+FAIL inline error is wired with aria-describedby
+PASS typed values survive the failed submit
+FAIL summary link activation focuses the failing field
+FAIL corrected submit clears the summary and field marks
+7 CHECK(S) FAILED
+baseline exit=1

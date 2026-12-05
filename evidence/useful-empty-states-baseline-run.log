@@ -1,0 +1,9 @@
+FAIL empty state has a heading with content
+FAIL empty state has a one-sentence explanation
+FAIL region announces changes politely (aria-live="polite")
+PASS empty state has visible geometry
+PASS no horizontal overflow on the page
+FAIL the empty-state action is the first keyboard-reachable control
+FAIL Enter on the action loads the first item and hides the empty state
+5 CHECK(S) FAILED
+baseline exit=1

@@ -1,0 +1,7 @@
+PASS main card is wide (924px)
+PASS main card lays out horizontally at the same viewport
+PASS sidebar card is narrow (300px)
+FAIL sidebar card with the same markup stacks inside its own container
+PASS no horizontal overflow on the page
+1 CHECK(S) FAILED
+baseline exit=1

@@ -1,0 +1,10 @@
+PASS dark OS: initial render uses dark tokens
+PASS dark OS: color-scheme is dark
+PASS dark OS: text contrast passes AA (16.12:1)
+FAIL toggle: switches to light tokens under a dark OS
+FAIL toggle: color-scheme follows to light
+PASS toggle: button reflects aria-pressed="false"
+PASS light theme: text contrast passes AA (16.12:1)
+FAIL toggle: returns to dark tokens on the second click
+3 CHECK(S) FAILED
+baseline exit=1

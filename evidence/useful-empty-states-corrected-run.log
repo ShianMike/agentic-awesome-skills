@@ -1,0 +1,9 @@
+PASS empty state has a heading with content
+PASS empty state has a one-sentence explanation
+PASS region announces changes politely (aria-live="polite")
+PASS empty state has visible geometry
+PASS no horizontal overflow on the page
+PASS the empty-state action is the first keyboard-reachable control
+PASS Enter on the action loads the first item and hides the empty state
+ALL CHECKS PASSED
+corrected exit=0

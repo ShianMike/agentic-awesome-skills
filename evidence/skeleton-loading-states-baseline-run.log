@@ -1,0 +1,11 @@
+PASS loading: skeleton region is visible
+FAIL loading: container exposes aria-busy="true"
+FAIL loading: role="status" announces loading
+PASS loading: card has measurable geometry
+PASS loaded: skeleton removed and content shown
+PASS loaded: aria-busy removed
+FAIL no layout shift across the swap: identical container box
+FAIL reload: skeleton returns with aria-busy="true"
+FAIL prefers-reduced-motion: shimmer animation is disabled
+5 CHECK(S) FAILED
+baseline exit=1

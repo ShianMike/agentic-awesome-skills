@@ -1,0 +1,6 @@
+PASS 375px: hero fills the viewport width without overflow
+FAIL 375px: subject is visible in the crop (0 px)
+PASS 1280px: hero box is 400px tall at the desktop breakpoint
+PASS 1280px: subject is visible in the crop (12800 px)
+1 CHECK(S) FAILED
+baseline exit=1

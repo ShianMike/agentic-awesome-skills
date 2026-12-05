@@ -1,0 +1,14 @@
+FAIL [de-DE] placeholder matches the locale order
+FAIL [de-DE] accepts "13.02.2026" as 2026-02-13
+PASS [de-DE] rejects "31.02.2026" with an announced error
+FAIL [de-DE] rejects "02/13/2026" with an announced error
+FAIL [en-US] placeholder matches the locale order
+PASS [en-US] accepts "02/13/2026" as 2026-02-13
+PASS [en-US] rejects "13/02/2026" with an announced error
+FAIL [en-US] rejects "04/31/2026" with an announced error
+FAIL [ja-JP] placeholder matches the locale order
+PASS [ja-JP] accepts "2026/2/13" as 2026-02-13
+PASS [ja-JP] rejects "2026/13/02" with an announced error
+FAIL [ja-JP] rejects "2026/2/30" with an announced error
+7 CHECK(S) FAILED
+baseline exit=1

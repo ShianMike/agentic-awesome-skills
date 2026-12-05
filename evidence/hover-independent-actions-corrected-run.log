@@ -1,0 +1,7 @@
+PASS keyboard: Tab reaches the row action
+PASS keyboard: focused action is visible (opacity 1)
+PASS keyboard: focused action keeps a visible outline
+PASS mouse: hover reveals the actions (opacity 1)
+PASS touch: actions visible in a (hover: none) context with no hover (opacity 1)
+ALL CHECKS PASSED
+corrected exit=0

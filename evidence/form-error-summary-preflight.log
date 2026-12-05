@@ -1,0 +1,31 @@
+
+> agentic-awesome-skills@21.9.0 pr:preflight
+> node tools/scripts/pr_preflight.cjs --contributor --base upstream/main --head HEAD --body-file .tmp/pr-form-error-summary.md
+
+[pr:preflight] Base ref: upstream/main
+[pr:preflight] Changed files: 2
+[pr:preflight] Classification: skill
+[pr:preflight] maintenance:validate: passed
+## Contribution readiness
+
+Head: fe4cfaefff4fe56cd52e8a2c4e626cd1968aa5e6
+
+Submission evidence: present; claims still require review
+
+### Corrections
+
+No intake blockers reported in this summary. Check all required jobs before requesting review.
+
+### Evidence to provide
+
+- Describe input or prompt, tool/version, expected and observed result; distinguish a live test from a source inspection or structural validation.
+- For additions explain the gap versus existing skills; for fixes show before/after; for upstream updates identify the revision, retained local changes and license notices.
+- State any untested behavior, required account/connector, costs and affiliation. Never attach secrets or private transcripts.
+
+### Maintainer review
+
+Complete skill-tree semantics, safety, provenance and license obligations require review. Tessl manual-review-required needs exact-head maintainer attestation. A passing preflight grants no merge approval.
+
+Changed-skill evidence evaluated for the selected commits.
+
+preflight exit 0

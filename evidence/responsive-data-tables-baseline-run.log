@@ -1,0 +1,12 @@
+FAIL 375px: no horizontal overflow on the page
+FAIL 375px: table is restacked (display: block)
+FAIL 375px: thead stays in the DOM but out of the visual flow
+FAIL 375px: every first-row cell shows its data-label
+PASS 375px: rows stack vertically
+FAIL 375px: every row fits inside the viewport
+PASS 1280px: table renders as a table
+PASS 1280px: header cells align with data columns
+PASS 1280px: header row is visible
+PASS 1280px: no mobile ::before label leaks
+5 CHECK(S) FAILED
+baseline exit=1
