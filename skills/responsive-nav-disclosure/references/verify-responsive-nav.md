@@ -1,6 +1,6 @@
 # Verify a responsive navigation disclosure in a real browser
 
-This reference contains a naive baseline page, a corrected disclosure page, and a Playwright script that measures the disclosure behavior at 375px and 1280px. Extract each fenced block with the fixture extractor or copy it by hand, then run the script twice: the baseline run must fail and the corrected run must pass.
+This reference contains a naive baseline page, a corrected disclosure page, and a Playwright script that measures the disclosure behavior at 375px and 1280px. Extract each fenced block with the fixture extractor or copy it by hand, then run the script against both pages. The baseline must fail automated assertions and the corrected page must pass them.
 
 ## Naive baseline page (fails)
 
@@ -46,7 +46,7 @@ Extract to `.tmp/nav-broken.html`:
 
 The naive version never exposes the panel state, removes the focus ring with `outline: none`, and "hides" the collapsed links with `opacity: 0` while they remain keyboard-focusable.
 
-## Corrected disclosure page (passes)
+## Corrected disclosure page (passes automated checks)
 
 Extract to `.tmp/nav-disclosure.html`:
 
@@ -123,6 +123,8 @@ For a project with separate desktop markup, keep the mobile locators and `aria-c
 The focus-event check requires `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. At the event, both the toggle and destination link need a nonzero layout box and CSS visibility, with nonzero opacity on each element and its ancestors. The verifier reports the focus-event check as incomplete if the browser lacks the method or ignores either option. [Element.checkVisibility()](https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility)
 
 The later desktop check uses Intersection Observer visibility tracking to verify viewport intersection, clipping, and occlusion for every expected link. It also checks that focus stayed on the recorded link through the observation. The observer is conservative for translucent, filtered, or transformed links. If the browser cannot report visibility, the verifier reports the desktop check as incomplete. For a project page with effects the observer cannot confirm, inspect the rendered links and record how you verified them. [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
+
+The verifier reports clipping and occlusion at the focus event as `INCOMPLETE`. Exit `0` and `ALL AUTOMATED CHECKS PASSED` cover the automated assertions. To establish paint at the handoff where it matters, use an application-level visual or instrumented observation tied to the focus event.
 
 ```javascript
 const { chromium } = require('playwright');
@@ -308,7 +310,10 @@ async function main() {
   });
 
   await browser.close();
-  console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);
+  console.log('INCOMPLETE 1280px: clipping and occlusion at the focus event require application-level observation');
+  console.log(failures.length === 0
+    ? 'ALL AUTOMATED CHECKS PASSED'
+    : `${failures.length} AUTOMATED CHECK(S) FAILED`);
   process.exit(failures.length === 0 ? 0 : 1);
 }
 
@@ -324,8 +329,10 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-brok
 NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disclosure.html  # corrected: expect exit 0
 ```
 
-The baseline must report failures for at least the `aria-expanded`, focus-ring, and tab-order assertions; the corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
+The baseline must report failures for at least the `aria-expanded`, focus-ring, and tab-order assertions. The corrected page must pass every automated assertion. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
 
-For a desktop regression check, move focus to the second link with all three links visible. This should pass. Move focus away after the toggle hides and then back before the visibility observation. The focus-transfer assertion should fail because the handoff was interrupted. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Cover the focused link with an opaque overlay and check that the focus-transfer assertion fails even when the link still has DOM focus.
+For a desktop regression check, move focus to the second link with all three links visible. This should pass. Move focus away after the toggle hides and then back before the visibility observation. The focus-transfer assertion should fail because the handoff was interrupted. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Keep an opaque overlay over the focused link through the desktop observation and check that the focus-transfer assertion fails even when the link still has DOM focus.
+
+For a handoff paint regression check, cover the link with an opaque overlay at the focus event, then hide the overlay after the toggle hides and before the desktop observation. The automated assertions can pass, and the focus-event clipping and occlusion result must still read `INCOMPLETE`.
 
 For a focus-event regression check, set `opacity: 0` on the toggle or an ancestor at the desktop breakpoint. Then try setting `opacity: 0` on the destination link or an ancestor before calling `focus()` and restoring opacity after hiding the toggle in the same task. Each change should fail the focus-transfer assertion even when the expected desktop links pass the later visibility check.

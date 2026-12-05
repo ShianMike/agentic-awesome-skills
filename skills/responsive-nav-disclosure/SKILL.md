@@ -50,6 +50,8 @@ For a separate desktop navigation container, keep the mobile checks on the `aria
 
 In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. At the focus event, check that the toggle and destination link have nonzero layout boxes and are visible according to CSS `visibility`. Check for nonzero opacity on both elements and their ancestors. After the toggle hides, check that focus stayed on the same link and that every expected desktop link is fully in view and uncovered while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
 
+The verifier reports clipping and occlusion at the focus event as `INCOMPLETE`. Exit `0` means the automated assertions passed. Where paint at the handoff matters, establish it with an application-level visual or instrumented observation of the focus event.
+
 ## Examples
 
 ```text
