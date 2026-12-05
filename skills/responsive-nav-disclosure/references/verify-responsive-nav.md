@@ -112,11 +112,13 @@ Extract to `.tmp/nav-disclosure.html`:
 
 Key properties under test: `display: none` removes collapsed links from the tab order; one attribute (`data-open`) drives CSS and one handler syncs `aria-expanded`; the desktop media query shows the links regardless of stored state; the browser's `:focus-visible` ring is kept, with only `outline-offset` added.
 
-The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle.
+The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier accepts focus on any visible matching link in the panel named by the button's `aria-controls`.
 
 ## Verification script
 
 Extract to `.tmp/verify_nav.js` and run with a locally installed Playwright, e.g. `NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disclosure.html`. On hosts where the browser needs extra shared libraries or fonts, set `LD_LIBRARY_PATH` and `FONTCONFIG_FILE` for the run.
+
+The verifier requires a browser that supports `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. An alternative visibility check must use the same criteria for the focused link in the controlled panel. The link must be rendered with a nonzero layout box, be visible according to CSS `visibility`, and have nonzero opacity on both the link and its ancestors.
 
 ```javascript
 const { chromium } = require('playwright');
@@ -200,14 +202,24 @@ async function main() {
     await button.waitFor({ state: 'hidden' });
     const buttonBox = await button.boundingBox();
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
-    const firstLink = p.locator('.nav-links a').first();
-    const linkBox = await firstLink.boundingBox();
-    expect('1280px: links are visible even while stored state is collapsed', linkBox, linkBox !== null);
-    const transferred = await firstLink.evaluate((link) => document.activeElement === link);
-    expect('1280px: focus moves from the toggle to the first nav link', transferred, transferred);
-    await firstLink.focus();
-    const focused = await firstLink.evaluate((link) => document.activeElement === link);
-    expect('1280px: first nav link accepts focus', focused, focused);
+    const panelId = await button.getAttribute('aria-controls');
+    const { hasVisibleLink, transferred } = await p.locator('.nav-links a').evaluateAll((links, id) => {
+      const panel = id ? document.getElementById(id) : null;
+      const visibleLinks = links.filter((link) => {
+        if (!panel?.contains(link)) return false;
+        const { width, height } = link.getBoundingClientRect();
+        return width > 0 && height > 0 && link.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        });
+      });
+      return {
+        hasVisibleLink: visibleLinks.length > 0,
+        transferred: visibleLinks.includes(document.activeElement),
+      };
+    }, panelId);
+    expect('1280px: a controlled nav link is visible while stored state is collapsed', hasVisibleLink, hasVisibleLink);
+    expect('1280px: focus moves from the toggle to a visible controlled nav link', transferred, transferred);
   });
 
   await browser.close();

@@ -25,7 +25,7 @@ Drive light and dark themes through a single mechanism: theme tokens defined und
 ## Prerequisites
 
 - The theme token names the design already uses (`--bg`, `--fg`, or the project's equivalents) and both themes' token values.
-- A browser automation runner such as Playwright that can emulate `prefers-color-scheme` and read computed styles. No network, accounts, or external services; fixtures are synthetic.
+- Playwright 1.34 or later and a local Chromium browser for the worked fixture. It uses `locator.and()` to check the accessible name on the same button that toggles the theme. The synthetic fixture requires no network, account, or external service.
 
 ## How It Works
 
@@ -42,7 +42,9 @@ Collect both themes' token values and every place a theme is currently applied (
 
 ### 3. Verify the result
 
-Emulate a dark OS before loading the changed project page. Check the project's rendered dark tokens and `color-scheme: dark` on load, the light tokens and `color-scheme: light` after the first click, and the return to dark after the second. Measure rendered text contrast in both themes. At each step, verify that the same toggle keeps its accessible button name and that `aria-pressed` reflects whether dark theme is active. Adapt the script to the project's toggle, rendered elements, and expected token values and record the measured project results.
+Emulate a dark OS before loading the changed project page. Check the project's rendered dark tokens and `color-scheme: dark` on load, the light tokens and `color-scheme: light` after the first click, and the return to dark after the second. At each step, verify that the same toggle keeps its accessible button name and that `aria-pressed` reflects whether dark theme is active.
+
+Measure contrast for the actual text and the surface behind it in each theme. Composite translucent surfaces over the layers beneath them until you reach the visible backdrop, then composite translucent text over that backdrop. For gradients and images, check the least favorable background behind the text. Record the contrast check as incomplete if you cannot establish the rendered colors. Report the project results separately from the fixture.
 
 Run the synthetic fixture's Playwright script to check the procedure and record its outcome.
 
@@ -50,7 +52,7 @@ Run the synthetic fixture's Playwright script to check the procedure and record 
 
 ```text
 User request: "Dark mode follows my OS, but clicking the light toggle does nothing — the page stays dark."
-Inputs: both themes' token values; a toggle button; Playwright 1.x with a local Chromium.
+Inputs: both themes' token values, a toggle button, and Playwright 1.34 or later with local Chromium.
 Expected result: dark tokens and color-scheme: dark on first load under a dark OS; the toggle flips to light tokens and color-scheme: light; contrast passes in both; all fixture assertions pass.
 ```
 
@@ -60,7 +62,7 @@ The runnable fixture, the dual-mechanism baseline, and the exact commands are in
 
 - The fixture does not measure flash-of-wrong-theme timing (a blocking pre-paint script), persistence across reloads, or multi-user-server-side themes; those are real concerns but need separate checks.
 - Covers a two-theme attribute mechanism. Three or more themes, per-component themes, framework theme plugins (e.g. Tailwind `dark:` class strategy details), and `print` media themes are not exercised.
-- The fixture asserts the token that drives the page background and body text; it does not audit every token pair in a real design system (use `design-token-contrast` for that).
+- The fixture measures flat sRGB page backgrounds and body text. For other text and surfaces in a real design system, use `design-token-contrast`.
 - Passing the fixture does not certify the site's theming everywhere; only the measured selectors and states are established.
 
 ## Safety and side effects
@@ -72,4 +74,5 @@ The workflow edits project frontend code (state change: `risk: critical`) only w
 - MDN: [`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme), [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme), [CSS custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/--*)
 - web.dev: [color-scheme](https://web.dev/articles/color-scheme)
 - WAI-ARIA Authoring Practices Guide: [Button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+- WCAG 2.2: [Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
 - Related skills: `better-colors`, `design-token-contrast`, `design-system`, `tailwind-design-system`

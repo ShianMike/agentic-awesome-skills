@@ -26,6 +26,7 @@ Implement a header navigation that collapses behind a toggle button below a brea
 
 - The current nav markup, the project's collapse breakpoint, and the project's styling system (plain CSS is used in the fixture; translate to the project's tokens or Tailwind utilities).
 - A Chromium/WebKit/Firefox-capable browser automation runner such as Playwright for the verification step. No network access, accounts, or external data are required; the fixture is synthetic and local.
+- To run the reference verifier, use a browser that supports `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. An alternative visibility check must also require a rendered link with a nonzero layout box and account for CSS `visibility` and zero opacity on the link or its ancestors.
 
 ## How It Works
 
@@ -43,9 +44,9 @@ Read the existing header nav: element structure, the media query that switches l
 
 ### 3. Verify the result
 
-To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. Use widths on either side of your breakpoint.
+To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. The button's `aria-controls` identifies the panel for the desktop focus check. Use widths on either side of your breakpoint.
 
-In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px to check that the toggle is hidden, the first nav link is visible, and focus moves to that link. Report the assertions and browsers tested, including any screen-reader checks.
+In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px to check that the toggle is hidden and focus lands on any visible link in the controlled panel while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 

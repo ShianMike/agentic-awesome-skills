@@ -111,7 +111,9 @@ Tokens live under both the media query and the class: on a dark-configured OS th
 
 ## Verification script
 
-Extract to `.tmp/verify_theme.js` and run with a locally installed Playwright, e.g. `NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_theme.js .tmp/theme-switch.html`. On hosts where the browser needs extra shared libraries or fonts, set `LD_LIBRARY_PATH` and `FONTCONFIG_FILE` for the run.
+Extract to `.tmp/verify_theme.js` and run with Playwright 1.34 or later and local Chromium. The script uses `locator.and()`, introduced in Playwright 1.34. See the commands below for both fixtures.
+
+The contrast check measures the fixture's body text and flat sRGB backgrounds. A translucent body background is composited over an opaque root background. The check reports incomplete if it cannot determine an opaque sRGB backdrop or if either layer uses background images, group opacity, blending, or filters. For a project page, identify the actual layers behind the text before applying a contrast calculation.
 
 ```javascript
 const { chromium } = require('playwright');
@@ -121,21 +123,48 @@ async function state(page) {
   const styles = await page.evaluate(() => {
     const body = getComputedStyle(document.body);
     const root = getComputedStyle(document.documentElement);
-    const fg = body.color.match(/\d+/g).map(Number);
-    const bg = body.backgroundColor.match(/\d+/g).map(Number);
+    const rgba = (value) => {
+      const match = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(value);
+      if (!match) return null;
+      const [, red, green, blue, alpha = '1'] = match;
+      return [red, green, blue, alpha].map(Number);
+    };
+    const over = ([red, green, blue, alpha], backdrop) =>
+      [red, green, blue].map((channel, i) => channel * alpha + backdrop[i] * (1 - alpha));
+    const flat = [body, root].every((style) =>
+      style.backgroundImage === 'none' &&
+      style.opacity === '1' &&
+      style.mixBlendMode === 'normal' &&
+      style.filter === 'none' &&
+      style.backdropFilter === 'none');
+    const bodyBackground = rgba(body.backgroundColor);
+    const rootBackground = rgba(root.backgroundColor);
+    const text = rgba(body.color);
+    let background = null;
+    if (flat && bodyBackground) {
+      if (bodyBackground[3] === 1) {
+        background = bodyBackground.slice(0, 3);
+      } else if (rootBackground?.[3] === 1) {
+        background = over(bodyBackground, rootBackground);
+      }
+    }
     const relLuminance = (c) => {
       const [r, g, b] = c.map((v) => {
         const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const l1 = relLuminance(fg);
-    const l2 = relLuminance(bg);
+    let contrast = null;
+    if (background && text) {
+      const l1 = relLuminance(over(text, background));
+      const l2 = relLuminance(background);
+      contrast = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
     return {
-      bg: body.backgroundColor,
+      background,
       colorScheme: root.colorScheme,
-      contrast: ((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2),
+      contrast,
       ariaPressed: document.getElementById('theme-toggle').getAttribute('aria-pressed'),
     };
   });
@@ -156,33 +185,38 @@ async function main() {
     console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
     if (!ok) failures.push(name);
   };
+  const expectContrast = (label, contrast) => {
+    const display = contrast === null ? 'incomplete' : contrast.toFixed(2) + ':1';
+    expect(label + ': text contrast ' + display + ' (AA threshold 4.5:1)', contrast,
+      contrast !== null && contrast >= 4.5);
+  };
 
   // First load under a dark OS: dark tokens honored once
   const initial = await state(page);
-  expect('dark OS: initial render uses dark tokens', initial.bg, initial.bg === 'rgb(20, 20, 26)');
+  expect('dark OS: initial render uses dark tokens', initial.background, initial.background?.join(',') === '20,20,26');
   expect('dark OS: color-scheme is dark', initial.colorScheme, initial.colorScheme === 'dark');
   expect('dark OS: the Dark theme button is pressed', initial,
     initial.darkToggleNamed && initial.ariaPressed === 'true');
-  expect(`dark OS: text contrast passes AA (${initial.contrast}:1)`, initial.contrast,
-    parseFloat(initial.contrast) >= 4.5);
+  expectContrast('dark OS', initial.contrast);
 
   // The user's toggle is authoritative: switch to light under the dark OS
   await page.click('#theme-toggle');
   const light = await state(page);
-  expect('toggle: switches to light tokens under a dark OS', light.bg, light.bg === 'rgb(255, 255, 255)');
+  expect('toggle: switches to light tokens under a dark OS', light.background, light.background?.join(',') === '255,255,255');
   expect('toggle: color-scheme follows to light', light.colorScheme, light.colorScheme === 'light');
   expect('toggle: the Dark theme button is unpressed', light,
     light.darkToggleNamed && light.ariaPressed === 'false');
-  expect(`after toggle: rendered text contrast passes AA (${light.contrast}:1)`, light.contrast,
-    parseFloat(light.contrast) >= 4.5);
+  expectContrast('after toggle', light.contrast);
 
   // Toggle back to dark still works
   await page.click('#theme-toggle');
   const darkAgain = await state(page);
-  expect('toggle: returns to dark tokens on the second click', darkAgain.bg,
-    darkAgain.bg === 'rgb(20, 20, 26)');
+  expect('toggle: returns to dark tokens on the second click', darkAgain.background,
+    darkAgain.background?.join(',') === '20,20,26');
+  expect('toggle: color-scheme returns to dark', darkAgain.colorScheme, darkAgain.colorScheme === 'dark');
   expect('toggle: the Dark theme button is pressed again', darkAgain,
     darkAgain.darkToggleNamed && darkAgain.ariaPressed === 'true');
+  expectContrast('second toggle', darkAgain.contrast);
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);
@@ -201,4 +235,6 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_theme.js .tmp/theme-
 NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_theme.js .tmp/theme-switch.html         # corrected: expect exit 0
 ```
 
-The baseline must fail the light-token assertions: under a dark OS the media query keeps the page dark after the toggle removes the class, so the user's choice is ignored. The corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
+The baseline must fail the light-token assertions. Under a dark OS the media query keeps the page dark after the toggle removes the class. The corrected page must pass every check.
+
+To check transparency, give the root the theme's `--bg` color and make the body background transparent. The corrected fixture should still pass. Change the dark theme to white text on a white root with a transparent body and check that the contrast assertion reports 1.00:1 and fails.
