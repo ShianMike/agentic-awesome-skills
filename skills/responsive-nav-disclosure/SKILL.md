@@ -26,7 +26,7 @@ Implement a header navigation that collapses behind a toggle button below a brea
 
 - The current nav markup, the project's collapse breakpoint, and the project's styling system (plain CSS is used in the fixture; translate to the project's tokens or Tailwind utilities).
 - A Chromium/WebKit/Firefox-capable browser automation runner such as Playwright for the verification step. No network access, accounts, or external data are required; the fixture is synthetic and local.
-- To run the reference verifier, use a browser that supports `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. An alternative visibility check must also require a rendered link with a nonzero layout box and account for CSS `visibility` and zero opacity on the link or its ancestors.
+- Use a browser that supports Intersection Observer visibility tracking (`trackVisibility` and `IntersectionObserverEntry.isVisible`) for the automated desktop check. If you use another browser, verify rendered coverage directly or record that check as incomplete.
 
 ## How It Works
 
@@ -44,9 +44,9 @@ Read the existing header nav: element structure, the media query that switches l
 
 ### 3. Verify the result
 
-To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. The button's `aria-controls` identifies the panel for the desktop focus check. Use widths on either side of your breakpoint.
+To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. The button's `aria-controls` identifies the panel for the desktop focus check. Use widths on either side of your breakpoint. Set the expected desktop link count from the intended navigation and scope the desktop selector to those links if the mobile and desktop link sets differ.
 
-In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px to check that the toggle is hidden and focus lands on any visible link in the controlled panel while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
+In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. Check that the toggle is hidden, every expected desktop link is fully in view and uncovered, and focus lands on any one of those links while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 
@@ -70,6 +70,8 @@ The runnable fixture, a naive baseline that fails it, and the exact commands are
 The workflow edits project frontend files (state change: `risk: critical`) only when implementation is requested. Review-only use is read-only. The synthetic fixture runs in a local browser and requires no network, accounts, external data, or deployments. Do not commit generated `.tmp/` outputs.
 
 ## Sources and related skills
+
+- W3C: [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
 
 - MDN: [`aria-expanded`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Attributes/aria-expanded), [`:focus-visible`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible), [`<button>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button)
 - WAI-ARIA Authoring Practices Guide: [Disclosure nav menu example](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)

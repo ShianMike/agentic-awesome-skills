@@ -112,13 +112,13 @@ Extract to `.tmp/nav-disclosure.html`:
 
 Key properties under test: `display: none` removes collapsed links from the tab order; one attribute (`data-open`) drives CSS and one handler syncs `aria-expanded`; the desktop media query shows the links regardless of stored state; the browser's `:focus-visible` ring is kept, with only `outline-offset` added.
 
-The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier accepts focus on any visible matching link in the panel named by the button's `aria-controls`.
+The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier requires all three desktop links to be visible and accepts focus on any one of them inside the panel named by the button's `aria-controls`.
 
 ## Verification script
 
 Extract to `.tmp/verify_nav.js` and run with a locally installed Playwright, e.g. `NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disclosure.html`. On hosts where the browser needs extra shared libraries or fonts, set `LD_LIBRARY_PATH` and `FONTCONFIG_FILE` for the run.
 
-The verifier requires a browser that supports `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. An alternative visibility check must use the same criteria for the focused link in the controlled panel. The link must be rendered with a nonzero layout box, be visible according to CSS `visibility`, and have nonzero opacity on both the link and its ancestors.
+Use a browser with Intersection Observer visibility tracking. The desktop check requires each expected link to have a rendered box fully inside the viewport and an observation that confirms it is uncovered. The observer is conservative for translucent, filtered, or transformed links. If the browser cannot report visibility, the verifier reports the desktop check as incomplete. For a project page with effects the observer cannot confirm, inspect the rendered links and record how you verified them. [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
 
 ```javascript
 const { chromium } = require('playwright');
@@ -194,6 +194,7 @@ async function main() {
   });
 
   // Widen with focus on the mobile toggle.
+  const expectedDesktopLinkCount = 3;
   const button = page.locator('.nav-toggle');
   await button.focus();
   const toggleFocused = await button.evaluate((el) => document.activeElement === el);
@@ -203,23 +204,48 @@ async function main() {
     const buttonBox = await button.boundingBox();
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
     const panelId = await button.getAttribute('aria-controls');
-    const { hasVisibleLink, transferred } = await p.locator('.nav-links a').evaluateAll((links, id) => {
+    const sight = await p.locator('.nav-links a').evaluateAll((links, id) => {
       const panel = id ? document.getElementById(id) : null;
-      const visibleLinks = links.filter((link) => {
-        if (!panel?.contains(link)) return false;
-        const { width, height } = link.getBoundingClientRect();
-        return width > 0 && height > 0 && link.checkVisibility({
-          opacityProperty: true,
-          visibilityProperty: true,
-        });
+      const controlled = links.filter((link) => panel?.contains(link));
+      const result = (confirmed) => ({
+        linkCount: controlled.length,
+        visibleCount: confirmed?.length ?? null,
+        focusVisible: confirmed?.includes(document.activeElement) ?? false,
       });
-      return {
-        hasVisibleLink: visibleLinks.length > 0,
-        transferred: visibleLinks.includes(document.activeElement),
-      };
+      if (!controlled.length) return result([]);
+      if (typeof IntersectionObserver !== 'function' ||
+          typeof IntersectionObserverEntry !== 'function' ||
+          !('isVisible' in IntersectionObserverEntry.prototype)) return result(null);
+
+      return new Promise((resolve) => {
+        const observed = new Map();
+        const observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) observed.set(entry.target, entry);
+          if (observed.size < controlled.length) return;
+          const confirmed = controlled.filter((link) => {
+            const entry = observed.get(link);
+            const { width, height } = entry.boundingClientRect;
+            return width > 0 && height > 0 && entry.intersectionRatio === 1 &&
+              entry.isVisible && getComputedStyle(link).visibility === 'visible';
+          });
+          finish(confirmed);
+        }, { trackVisibility: true, delay: 100 });
+        const deadline = setTimeout(() => finish(null), 2000);
+        function finish(confirmed) {
+          clearTimeout(deadline);
+          observer.disconnect();
+          resolve(result(confirmed));
+        }
+        for (const link of controlled) observer.observe(link);
+      });
     }, panelId);
-    expect('1280px: a controlled nav link is visible while stored state is collapsed', hasVisibleLink, hasVisibleLink);
-    expect('1280px: focus moves from the toggle to a visible controlled nav link', transferred, transferred);
+    if (sight.visibleCount === null) {
+      expect('1280px: rendered visibility is incomplete', sight, false);
+      return;
+    }
+    expect('1280px: all expected desktop navigation links are visible', sight,
+      sight.linkCount === expectedDesktopLinkCount && sight.visibleCount === expectedDesktopLinkCount);
+    expect('1280px: focus moves from the toggle to a visible controlled nav link', sight, sight.focusVisible);
   });
 
   await browser.close();
@@ -240,3 +266,5 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disc
 ```
 
 The baseline must report failures for at least the `aria-expanded`, focus-ring, and tab-order assertions; the corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
+
+For a desktop regression check, move focus to the second link with all three links visible. This should pass. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Cover the focused link with an opaque overlay and check that the focus-transfer assertion fails even when the link still has DOM focus.
