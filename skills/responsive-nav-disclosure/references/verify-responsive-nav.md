@@ -213,10 +213,8 @@ async function main() {
     }
     document.addEventListener('focus', recordFocus, true);
     return {
-      stop() {
-        document.removeEventListener('focus', recordFocus, true);
-        return target;
-      },
+      current: () => target,
+      stop: () => document.removeEventListener('focus', recordFocus, true),
     };
   });
   await check(page, { width: 1280, height: 800 }, async (p) => {
@@ -225,16 +223,18 @@ async function main() {
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
     const panelId = await button.getAttribute('aria-controls');
     const sight = await p.locator('.nav-links a').evaluateAll((links, { id, handoff }) => {
-      // Take the event record before waiting for rendered visibility.
-      const transitionTarget = handoff.stop();
       const panel = id ? document.getElementById(id) : null;
       const controlled = links.filter((link) => panel?.contains(link));
-      const result = (confirmed) => ({
-        linkCount: controlled.length,
-        visibleCount: confirmed?.length ?? null,
-        focusVisible: transitionTarget === document.activeElement &&
-          (confirmed?.includes(transitionTarget) ?? false),
-      });
+      const result = (confirmed) => {
+        // Keep recording until visibility is sampled so later focus changes invalidate the transfer.
+        const transitionTarget = handoff.current();
+        return {
+          linkCount: controlled.length,
+          visibleCount: confirmed?.length ?? null,
+          focusVisible: transitionTarget === document.activeElement &&
+            (confirmed?.includes(transitionTarget) ?? false),
+        };
+      };
       if (!controlled.length) return result([]);
       if (typeof IntersectionObserver !== 'function' ||
           typeof IntersectionObserverEntry !== 'function' ||
@@ -262,7 +262,6 @@ async function main() {
         for (const link of controlled) observer.observe(link);
       });
     }, { id: panelId, handoff: focusHandoff });
-    await focusHandoff.dispose();
     if (sight.visibleCount === null) {
       expect('1280px: rendered visibility is incomplete', sight, false);
       return;
@@ -270,6 +269,9 @@ async function main() {
     expect('1280px: all expected desktop navigation links are visible', sight,
       sight.linkCount === expectedDesktopLinkCount && sight.visibleCount === expectedDesktopLinkCount);
     expect('1280px: focus moves to a visible controlled nav link before the toggle is hidden', sight, sight.focusVisible);
+  }).finally(async () => {
+    await focusHandoff.evaluate((handoff) => handoff.stop());
+    await focusHandoff.dispose();
   });
 
   await browser.close();
@@ -291,4 +293,4 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disc
 
 The baseline must report failures for at least the `aria-expanded`, focus-ring, and tab-order assertions; the corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
 
-For a desktop regression check, move focus to the second link with all three links visible. This should pass. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Cover the focused link with an opaque overlay and check that the focus-transfer assertion fails even when the link still has DOM focus.
+For a desktop regression check, move focus to the second link with all three links visible. This should pass. Move focus away after the toggle hides and then back before the visibility observation. The focus-transfer assertion should fail because the handoff was interrupted. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Cover the focused link with an opaque overlay and check that the focus-transfer assertion fails even when the link still has DOM focus.
