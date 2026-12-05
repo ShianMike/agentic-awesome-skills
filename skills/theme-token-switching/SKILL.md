@@ -42,7 +42,9 @@ Collect both themes' token values and every place a theme is currently applied (
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. Under an emulated dark OS it checks that the initial render uses the dark tokens and `color-scheme: dark`, then the first click switches to the light tokens and `color-scheme: light`. It checks body text contrast and confirms that the “Dark theme” button keeps its accessible name and updates `aria-pressed` across both clicks. Report the states and checks actually measured.
+Emulate a dark OS before loading the changed project page. Check the project's rendered dark tokens and `color-scheme: dark` on load, the light tokens and `color-scheme: light` after the first click, and the return to dark after the second. Measure rendered text contrast in both themes. At each step, verify that the same toggle keeps its accessible button name and that `aria-pressed` reflects whether dark theme is active. Adapt the script to the project's toggle, rendered elements, and expected token values and record the measured project results.
+
+Run the synthetic fixture's Playwright script to check the procedure and record its outcome.
 
 ## Examples
 
@@ -63,7 +65,7 @@ The runnable fixture, the dual-mechanism baseline, and the exact commands are in
 
 ## Safety and side effects
 
-The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. Verification runs a local browser against synthetic local fixtures: no network, no accounts, no external data, no deployments. Do not commit generated `.tmp/` outputs.
+The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested. Review-only use is read-only. The synthetic fixture runs in a local browser and requires no network, accounts, external data, or deployments. Do not commit generated `.tmp/` outputs.
 
 ## Sources and related skills
 

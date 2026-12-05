@@ -42,7 +42,9 @@ Record the source image's intrinsic dimensions, the subject's center and radius 
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. At 375px and 1280px it counts the subject-colored pixels in each screenshot and checks that the marker has the expected coverage and is clear of the frame edges. It checks for horizontal document overflow at 375px. Report the breakpoints and assertions actually measured.
+Open the changed project page at 375px and 1280px and capture the rendered hero box at each width. Check how much of the full subject is visible and whether it clears all four frame edges. For a distinct-colored subject, adapt the reference script's hero selector, color mask, and expected scaled area to the project image. If the subject has no reliable color mask, compare both screenshots with the uncropped source. Check for horizontal document overflow at 375px and record the project screenshots and results.
+
+Run the synthetic fixture's Playwright script to check the measurement procedure and record its outcome.
 
 ## Examples
 
@@ -63,7 +65,7 @@ The runnable fixture, the center-crop baseline, and the exact commands are in [v
 
 ## Safety and side effects
 
-The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. Verification runs a local browser against synthetic local fixtures: no network, no accounts, no external data, no deployments. Do not commit generated `.tmp/` outputs.
+The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested. Review-only use is read-only. The synthetic fixture runs in a local browser and requires no network, accounts, external data, or deployments. Do not commit generated `.tmp/` outputs.
 
 ## Sources and related skills
 

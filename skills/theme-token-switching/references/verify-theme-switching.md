@@ -139,7 +139,8 @@ async function state(page) {
       ariaPressed: document.getElementById('theme-toggle').getAttribute('aria-pressed'),
     };
   });
-  const darkToggle = page.getByRole('button', { name: 'Dark theme', exact: true });
+  const darkToggle = page.locator('#theme-toggle')
+    .and(page.getByRole('button', { name: 'Dark theme', exact: true }));
   return { ...styles, darkToggleNamed: await darkToggle.count() === 1 };
 }
 

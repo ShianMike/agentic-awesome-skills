@@ -42,7 +42,9 @@ Lay out the loaded content first and record the real geometry of each element (a
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It captures the loading box before advancing the clock to the loaded state, compares the two boxes' dimensions, and checks skeleton visibility and `aria-busy`. It verifies the status role, text, and placement on initial load and reload, and checks that reduced motion disables the shimmer. Report the engines and cases tested.
+Exercise the changed project with a controlled loading delay on initial load and reload. While loading, check that the skeleton replaces the spinner, the region has `aria-busy="true"`, and a `role="status"` element outside it contains the loading message. When the content arrives, check that the skeleton disappears, the region keeps its dimensions, `aria-busy` clears, and the status updates or clears. Emulate reduced motion and check that the shimmer is disabled.
+
+Run the reference Playwright script for the synthetic skeleton and spinner fixtures. Report the engines and cases separately for the changed project and the fixture.
 
 ## Examples
 
@@ -63,7 +65,7 @@ The runnable fixture, the spinner baseline, and the exact commands are in [verif
 
 ## Safety and side effects
 
-The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. Verification runs a local browser against synthetic local fixtures: no network, no accounts, no external data, no deployments. Do not commit generated `.tmp/` outputs.
+The workflow edits project frontend code (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. Verify the project in a local or test environment with controlled data. The standalone fixture runs locally with synthetic data. Do not commit generated `.tmp/` outputs.
 
 ## Sources and related skills
 

@@ -69,7 +69,6 @@ Extract to `.tmp/nav-disclosure.html`:
   nav:not([data-open="true"]) .nav-links { display: none; }
   nav[data-open="true"] .nav-links { display: block; }
   @media (min-width: 720px) {
-    .nav-toggle { display: none; }
     nav .nav-links, nav[data-open="false"] .nav-links, nav[data-open="true"] .nav-links { display: flex; gap: 16px; padding: 0 8px; }
   }
 </style>
@@ -90,6 +89,17 @@ Extract to `.tmp/nav-disclosure.html`:
 <script>
   const nav = document.getElementById('site-nav');
   const button = nav.querySelector('.nav-toggle');
+  const desktop = window.matchMedia('(min-width: 720px)');
+
+  function syncBreakpoint() {
+    if (desktop.matches && document.activeElement === button) {
+      nav.querySelector('.nav-links a').focus();
+    }
+    button.hidden = desktop.matches;
+  }
+  desktop.addEventListener('change', syncBreakpoint);
+  syncBreakpoint();
+
   button.addEventListener('click', () => {
     const open = nav.getAttribute('data-open') !== 'true';
     nav.setAttribute('data-open', String(open));
@@ -101,6 +111,8 @@ Extract to `.tmp/nav-disclosure.html`:
 ```
 
 Key properties under test: `display: none` removes collapsed links from the tab order; one attribute (`data-open`) drives CSS and one handler syncs `aria-expanded`; the desktop media query shows the links regardless of stored state; the browser's `:focus-visible` ring is kept, with only `outline-offset` added.
+
+The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle.
 
 ## Verification script
 
@@ -118,7 +130,7 @@ async function main() {
   const fixture = process.argv[2];
   if (!fixture) throw new Error('usage: node verify_nav.js <fixture.html>');
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   await page.goto('file://' + require('path').resolve(fixture));
   const failures = [];
   const expect = (name, actual, ok) => {
@@ -179,13 +191,20 @@ async function main() {
     expect('375px: Tab from collapsed toggle reaches the link after nav', afterNavFocused, afterNavFocused);
   });
 
-  // Desktop width: links always visible, toggle gone, links focusable
+  // Widen with focus on the mobile toggle.
+  const button = page.locator('.nav-toggle');
+  await button.focus();
+  const toggleFocused = await button.evaluate((el) => document.activeElement === el);
+  expect('375px: toggle has focus before widening', toggleFocused, toggleFocused);
   await check(page, { width: 1280, height: 800 }, async (p) => {
-    const buttonBox = await p.locator('.nav-toggle').boundingBox();
+    await button.waitFor({ state: 'hidden' });
+    const buttonBox = await button.boundingBox();
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
     const firstLink = p.locator('.nav-links a').first();
     const linkBox = await firstLink.boundingBox();
     expect('1280px: links are visible even while stored state is collapsed', linkBox, linkBox !== null);
+    const transferred = await firstLink.evaluate((link) => document.activeElement === link);
+    expect('1280px: focus moves from the toggle to the first nav link', transferred, transferred);
     await firstLink.focus();
     const focused = await firstLink.evaluate((link) => document.activeElement === link);
     expect('1280px: first nav link accepts focus', focused, focused);

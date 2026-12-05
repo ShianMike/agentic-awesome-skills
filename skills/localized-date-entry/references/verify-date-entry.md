@@ -1,6 +1,6 @@
 # Verify locale-aware typed date entry in a real browser
 
-This reference contains a corrected fixture page, a naive baseline that fails, and a Playwright script that switches the application's active locale among `en-US`, `de-DE`, and `ja-JP` in the same US-English browser context. Extract each fenced block, run the script twice, and require the baseline run to fail and the corrected run to pass.
+This reference contains a corrected fixture page, a naive baseline that fails, and a Playwright script that switches the application's active locale in the same US-English browser context. It checks `en-US`, `en-GB`, `de-DE`, `ja-JP`, `ar-EG-u-ca-gregory-nu-latn`, and `th-TH`. Extract each fenced block, run the script twice, and require the baseline run to fail and the corrected run to pass.
 
 ## Corrected fixture page (passes)
 
@@ -28,8 +28,11 @@ Extract to `.tmp/date-entry.html`:
   <label for="app-locale">Date format locale</label>
   <select id="app-locale">
     <option value="en-US">English (US)</option>
+    <option value="en-GB">English (UK)</option>
     <option value="de-DE">German (Germany)</option>
     <option value="ja-JP">Japanese (Japan)</option>
+    <option value="ar-EG-u-ca-gregory-nu-latn">Arabic (Egypt)</option>
+    <option value="th-TH">Thai (Thailand)</option>
   </select>
   <label for="dob">Date of birth</label>
   <input id="dob" name="dob" inputmode="numeric" autocomplete="off" aria-describedby="dob-error">
@@ -44,6 +47,7 @@ Extract to `.tmp/date-entry.html`:
   const error = document.getElementById('dob-error');
   const result = document.getElementById('result');
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripBidiControls = (s) => s.replace(/\p{Bidi_Control}/gu, '');
   const placeholders = { day: 'DD', month: 'MM', year: 'YYYY' };
   let pattern;
 
@@ -58,7 +62,7 @@ Extract to `.tmp/date-entry.html`:
       .map((part) => part.type === 'literal' ? part.value : placeholders[part.type])
       .join('');
     const regex = new RegExp('^' + parts.map((part) =>
-      part.type === 'literal' ? escapeRe(part.value) : (part.type === 'year' ? '(\\d{4})' : '(\\d{1,2})')
+      part.type === 'literal' ? escapeRe(stripBidiControls(part.value)) : (part.type === 'year' ? '(\\d{4})' : '(\\d{1,2})')
     ).join('') + '$');
     return { parts, placeholder, regex, sample: format.format(sampleDate) };
   }
@@ -71,8 +75,18 @@ Extract to `.tmp/date-entry.html`:
   }
 
   function updateLocale() {
+    const iso = pattern ? parseDate(input.value) : null;
     pattern = datePattern(localePicker.value);
     input.placeholder = pattern.placeholder;
+    if (iso) {
+      const [year, month, day] = iso.split('-');
+      const fields = { year, month, day };
+      input.value = pattern.parts
+        .map(({ type, value }) => type === 'literal' ? value : fields[type])
+        .join('');
+    } else {
+      input.value = '';
+    }
     showError('');
     result.textContent = '';
   }
@@ -82,7 +96,7 @@ Extract to `.tmp/date-entry.html`:
 
   function parseDate(value) {
     const { regex, parts } = pattern;
-    const match = regex.exec(value.trim());
+    const match = regex.exec(stripBidiControls(value).trim());
     if (!match) return null;
     const fields = {};
     let group = 1;
@@ -106,7 +120,7 @@ Extract to `.tmp/date-entry.html`:
 </html>
 ```
 
-Changing the locale keeps the typed text and clears the prior result and error. The next submit validates the text with the new pattern.
+Changing the locale first validates the current draft in the old format. A valid draft is rewritten in the new format with the same date, including four year digits. An invalid draft is cleared for re-entry. The switch clears the displayed result and error, and the next submit validates the rewritten text. The parser accepts both ordinary typed separators and formatted text with direction marks while the placeholder and error example keep the formatter's literals.
 
 ## Naive baseline page (fails)
 
@@ -134,8 +148,11 @@ Extract to `.tmp/date-entry-broken.html`:
   <label for="app-locale">Date format locale</label>
   <select id="app-locale">
     <option value="en-US">English (US)</option>
+    <option value="en-GB">English (UK)</option>
     <option value="de-DE">German (Germany)</option>
     <option value="ja-JP">Japanese (Japan)</option>
+    <option value="ar-EG-u-ca-gregory-nu-latn">Arabic (Egypt)</option>
+    <option value="th-TH">Thai (Thailand)</option>
   </select>
   <label for="dob">Date of birth</label>
   <input id="dob" name="dob" inputmode="numeric" autocomplete="off" placeholder="mm/dd/yyyy" aria-describedby="dob-error">
@@ -207,6 +224,12 @@ async function main() {
       ],
       invalid: ['01/01/0000', '13/02/2026', '04/31/2026', '02/29/2025'],
     },
+    'en-GB': {
+      placeholder: 'DD/MM/YYYY',
+      sample: '13/02/2026',
+      valid: [{ input: '13/02/2026', iso: '2026-02-13' }],
+      invalid: ['02/13/2026'],
+    },
     'de-DE': {
       placeholder: 'DD.MM.YYYY',
       sample: '13.2.2026',
@@ -218,6 +241,21 @@ async function main() {
       sample: '2026/2/13',
       valid: [{ input: '2026/2/13', iso: '2026-02-13' }],
       invalid: ['2026/13/02', '2026/2/30'],
+    },
+    'ar-EG-u-ca-gregory-nu-latn': {
+      placeholder: 'DD\u200f/MM\u200f/YYYY',
+      sample: '13\u200f/2\u200f/2026',
+      valid: [
+        { input: '13/2/2026', iso: '2026-02-13' },
+        { input: '13\u200f/2\u200f/2026', iso: '2026-02-13' },
+      ],
+      invalid: ['31/2/2026', '13.2.2026', '١٣/٢/٢٠٢٦'],
+    },
+    'th-TH': {
+      placeholder: 'DD/MM/YYYY',
+      sample: '13/2/2026',
+      valid: [{ input: '13/2/2026', iso: '2026-02-13' }],
+      invalid: ['31/2/2026'],
     },
   };
   const browser = await chromium.launch();
@@ -232,32 +270,60 @@ async function main() {
   const browserLocale = await page.evaluate(() => navigator.language);
   expect('browser locale is en-US throughout', browserLocale, browserLocale === 'en-US');
 
+  async function submit() {
+    await page.click('button[type="submit"]');
+    return readState(page);
+  }
+
   for (const [locale, submitCase] of Object.entries(cases)) {
-    const before = await readState(page);
     await page.selectOption('#app-locale', locale);
     const switched = await readState(page);
     expect(`[${locale}] placeholder reflects the active app locale`, switched.placeholder,
       switched.placeholder === submitCase.placeholder);
-    expect(`[${locale}] switching preserves the input and clears the prior validation result`, switched,
-      switched.value === before.value && switched.result === '' && switched.errorHidden && switched.ariaInvalid === null);
 
     for (const valid of submitCase.valid) {
       await page.fill('#dob', valid.input);
-      await page.click('button[type="submit"]');
-      const state = await readState(page);
+      const state = await submit();
       expect(`[${locale}] accepts ${JSON.stringify(valid.input)} as ${valid.iso}`, state,
         state.result === valid.iso && state.errorHidden && state.ariaInvalid === null);
     }
 
     for (const invalid of submitCase.invalid) {
       await page.fill('#dob', invalid);
-      await page.click('button[type="submit"]');
-      const state = await readState(page);
+      const state = await submit();
       expect(`[${locale}] rejects ${JSON.stringify(invalid)} with a linked alert`, state,
         !state.errorHidden && state.errorRole === 'alert' && state.ariaInvalid === 'true' &&
         state.describedBy === 'dob-error' && state.errorText.includes(submitCase.sample) && state.result === '');
     }
   }
+
+  await page.selectOption('#app-locale', 'en-US');
+  await page.fill('#dob', '03/04/2026');
+  const saved = await submit();
+  expect('en-US saves the ambiguous draft as March 4', saved, saved.result === '2026-03-04');
+  await page.selectOption('#app-locale', 'en-GB');
+  const afterSave = await readState(page);
+  expect('en-GB reformats the successful draft as 04/03/2026', afterSave, afterSave.value === '04/03/2026');
+  expect('switching immediately after success clears the result', afterSave,
+    afterSave.result === '' && afterSave.errorHidden && afterSave.ariaInvalid === null);
+  const resaved = await submit();
+  expect('resubmitting in en-GB still saves March 4', resaved, resaved.result === '2026-03-04');
+
+  await page.fill('#dob', '29/02/0004');
+  await page.selectOption('#app-locale', 'en-US');
+  const draft = await readState(page);
+  expect('switching reformats the unsubmitted draft and keeps four year digits', draft, draft.value === '02/29/0004');
+  const savedDraft = await submit();
+  expect('the reformatted leap-day draft round-trips', savedDraft, savedDraft.result === '0004-02-29');
+
+  await page.fill('#dob', '13/02/2026');
+  const rejected = await submit();
+  expect('en-US rejects the draft that would fit en-GB', rejected, !rejected.errorHidden && rejected.result === '');
+  await page.selectOption('#app-locale', 'en-GB');
+  const afterError = await readState(page);
+  expect('switching after an invalid submission clears the draft and error', afterError,
+    afterError.value === '' && afterError.result === '' && afterError.errorHidden && afterError.ariaInvalid === null);
+
   await context.close();
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);
@@ -276,4 +342,4 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_date_entry.js .tmp/d
 NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_date_entry.js .tmp/date-entry.html          # corrected: expect exit 0
 ```
 
-The baseline must fail at least the German placeholder and the German valid-date acceptance; the corrected page must pass every check in all three locales. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
+The baseline must fail at least the German placeholder and German valid-date acceptance checks. The corrected page must pass every check in all six locales, including switches after success and error. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.

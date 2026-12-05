@@ -35,14 +35,15 @@ Identify the input element, the locales the page must serve, and where the parse
 
 ### 2. Implement locale-aware entry
 
-- Pass the application's active locale to `new Intl.DateTimeFormat(activeLocale, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(...)`. Keep the part order and literal separators. Rebuild the parser, placeholder, and error example from that pattern whenever the application's locale changes.
-- Build the parser from that same pattern. Match numeric groups in the part order, require a positive year, validate month 1-12, and check the day against the real month length (including leap years).
+- Use `new Intl.DateTimeFormat(activeLocale, { year: 'numeric', month: 'numeric', day: 'numeric', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }).formatToParts(...)` for the parser, placeholder, and error example. Match date fields in the formatter's order. Strip Unicode bidirectional controls from literal parts and typed or pasted text before matching, keeping the visible separators.
+- Require a positive four-digit year, validate month 1-12, and check the day against the real month length (including leap years).
+- On a locale switch, parse the current draft under the old pattern before rebuilding the parser, placeholder, and error example. Reformat a valid draft for the new locale with the same date and four-digit year. Clear invalid or partial drafts for re-entry and reset the previous result and error.
 - On rejection, show the error message linked with `aria-describedby`, set `aria-invalid="true"` on the input, and announce it with `role="alert"`. On success, expose the canonical `YYYY-MM-DD` value for storage.
 - Do not use `new Date(value)` on user input: it falls back to US order, silently rolls over out-of-range days in some engines, and returns `Invalid Date` for otherwise valid `13.02.2026`.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It switches the app among `en-US`, `de-DE`, and `ja-JP` with an `en-US` browser locale. It checks each placeholder, canonical value for valid dates, and error wiring for year zero, other out-of-range values, and inputs invalid in the active format. Report the app locales and engines tested.
+Run the reference fixture's Playwright script with a fixed `en-US` browser locale. Check placeholders, canonical values, and accessible errors. Switch from `en-US` to `en-GB` immediately after saving an ambiguous date, then resubmit to verify the same canonical value. Switch separately after a rejected entry to check that its error clears. Check both plain typed separators and the formatter's direction marks in `ar-EG-u-ca-gregory-nu-latn`. Report the app locales and engines tested.
 
 ## Examples
 
@@ -56,10 +57,10 @@ The runnable fixture, the naive baseline, and the exact commands are in [verify-
 
 ## Limitations
 
-- Covers typed dates with Gregorian calendar, four-digit years, and Western digits. Full-width digits, non-Gregorian calendars (e.g. `ja-JP-u-ca-japanese`), two-digit years, and month names ("March 4, 2026") need a locale-specific extension of the parser.
-- A date that fits two formats is interpreted in the active locale's order. For example, `03/04/2026` is March 4 in US English. Confirmation of ambiguous dates requires a separate product rule.
+- Covers typed Gregorian dates with four-digit years and Latin digits (`0` through `9`). Full-width digits, non-Gregorian calendars (e.g. `ja-JP-u-ca-japanese`), two-digit years, and month names ("March 4, 2026") need a locale-specific extension of the parser.
+- A newly entered date that fits two formats is interpreted in the active locale's order. For example, `03/04/2026` is March 4 in US English. Confirmation of ambiguous dates requires a separate product rule.
 - The parser validates the date's structure and range; it does not check business rules such as "date of birth must be in the past" or age minimums — layer those after parsing.
-- The fixture measures three locales in headless Chromium; other locales, engines, and real screen-reader announcements must be checked separately. A mobile on-screen keyboard layout is not measured.
+- The fixture measures six app locales in headless Chromium. Check other locales, engines, screen-reader announcements, and mobile keyboards separately.
 - Do not infer that passing the fixture means all locales work: only the asserted behaviors in the tested locales are established.
 
 ## Safety and side effects

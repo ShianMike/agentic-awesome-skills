@@ -28,19 +28,20 @@ tags: [rust, url, uri, parsing, testing]
 
 1. **Reproduce the lost prefix.** Use a multi-segment base and join a relative child. Assert the exact path and query. Without a trailing slash, the last component is treated as the resource name and is replaced during a relative join.
 2. **Normalize a confirmed directory base.** Parse the configuration as a `Url`, obtain its mutable path segments, and append an empty segment if the path lacks a trailing slash. Return an error for URLs without hierarchical path segments. Normalize once at the configuration boundary when appropriate.
-3. **Choose the matching path operation.** Resolve a relative route with `join`. A leading slash starts at the origin root, and parent components can move outside a directory base. If the caller requires a contained URL, compare the resolved origin and check that the resolved path starts with the normalized, slash-terminated base path before using it. For a raw path segment, use `path_segments_mut` and `push` so the segment is encoded as a value.
+3. **Choose the matching path operation.** Use `join` for routes defined by the application. A leading slash starts at the origin root, and parent components can leave a directory base. When the route must stay under the prefix, check the resolved origin and slash-terminated base path. Map any caller-selected route keys to known routes. For a raw item name, validate it against the route's allowed segment format before calling `path_segments_mut().push()`. Reject empty names, `.`, and `..` when a child segment is required. The URL crate skips dot segments passed to `push`.
 4. **Check the whole URL.** Test both accepted directory spellings, a percent-encoded component, the intended query and fragment, and a rooted child if callers use one. For a required prefix, include a relative route with a parent component. Verify idempotence for normalization and keep the route's expected resolution in the regression test.
 5. **Exercise the caller's URL builder.** Verify its final path and query before triggering any I/O. Preserve resource-style resolution where the configuration represents an existing resource.
 
 ## Example
 
-Run [Keep a directory prefix](references/keep-a-directory-prefix.md). It reproduces the dropped version segment and verifies a normalized relative route, a rooted route, and a raw item name containing a space.
+Run [Keep a directory prefix](references/keep-a-directory-prefix.md). It reproduces the dropped version segment, checks an application-defined route against the directory prefix, and tests an item-name policy that keeps valid names in a single segment.
 
 ## Limitations
 
 - The fixture operates on hierarchical HTTPS URLs and synthetic paths. Other schemes and platform-specific file URL construction need their own tests.
 - Directory normalization changes relative resolution semantics. Apply it only where the configuration describes a directory.
 - URL parsing and percent encoding do not verify that an endpoint exists or is reachable.
+- The parsed URL path may differ from the path a downstream router uses after normalization. Enforce any authorization requirement against the router's canonical route or resource identity.
 
 ## Safety and Side Effects
 

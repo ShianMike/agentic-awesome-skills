@@ -122,7 +122,9 @@ async function main() {
     };
   }, status);
   const regionCount = await namedRegion.count();
-  expect('empty state is in the named Team spaces region', regionCount, regionCount === 1);
+  const emptyInRegion = await namedRegion.locator('#empty-state').count();
+  expect('empty state is in the named Team spaces region', [regionCount, emptyInRegion],
+    regionCount === 1 && emptyInRegion === 1);
   expect('empty state shows a heading with content', structure.headingText,
     structure.headingText.length > 0 && await empty.locator('h2').isVisible());
   expect('empty state shows an explanation with content', structure.paragraphText,
@@ -153,7 +155,9 @@ async function main() {
   expect('focus moves to the first loaded item', after.firstItemFocused, after.firstItemFocused);
   expect('the existing polite live region receives the new status', after.statusUpdated, after.statusUpdated);
   const loadedRegionCount = await namedRegion.count();
-  expect('loaded state remains in the named Team spaces region', loadedRegionCount, loadedRegionCount === 1);
+  const listInRegion = await namedRegion.locator('#space-list').count();
+  expect('loaded state remains in the named Team spaces region', [loadedRegionCount, listInRegion],
+    loadedRegionCount === 1 && listInRegion === 1);
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

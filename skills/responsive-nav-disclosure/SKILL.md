@@ -37,12 +37,15 @@ Read the existing header nav: element structure, the media query that switches l
 
 - Toggle with a native `<button type="button">` carrying `aria-expanded="false"` and `aria-controls` pointing at the panel's `id`. Native buttons already fire Enter and Space; do not rebuild them with `div` plus click handlers.
 - Use CSS `display: none` for the collapsed panel below the breakpoint. This hides the links and removes them from the tab order.
-- Update the mobile open state (the fixture uses `data-open`) and `aria-expanded` in the same button handler. At the desktop breakpoint, hide the button and set the panel's `display` to its desktop value for both stored states. If you use the HTML `hidden` attribute, use `matchMedia` in JavaScript to set `panel.hidden = isMobile && !open` on load, on toggle clicks, and when the breakpoint changes.
+- Update the mobile open state (the fixture uses `data-open`) and `aria-expanded` in the same button handler. Set the panel's `display` to its desktop value for both stored states. If you use the HTML `hidden` attribute for the panel, use `matchMedia` in JavaScript to set `panel.hidden = isMobile && !open` on load, on toggle clicks, and when the breakpoint changes.
+- Use the same desktop breakpoint to control the toggle's visibility. If the toggle has focus when entering the desktop layout, move focus to a visible nav link before hiding the toggle.
 - Keep the browser's `:focus-visible` ring on the button and the links; do not add `outline: none` without a visible replacement.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script against your page or the included corrected fixture. At 375px it checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. At 1280px it checks that the toggle is hidden and the first nav link is visible and accepts focus. Report the assertions and browsers tested, including any screen-reader checks.
+To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. Use widths on either side of your breakpoint.
+
+In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px to check that the toggle is hidden, the first nav link is visible, and focus moves to that link. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 
@@ -63,7 +66,7 @@ The runnable fixture, a naive baseline that fails it, and the exact commands are
 
 ## Safety and side effects
 
-The workflow edits project frontend files (state change: `risk: critical`) only when implementation is requested; review-only use is read-only. The verification runs a local browser against synthetic local fixtures: no network, no accounts, no external data, no deployments. Do not commit generated `.tmp/` outputs.
+The workflow edits project frontend files (state change: `risk: critical`) only when implementation is requested. Review-only use is read-only. The synthetic fixture runs in a local browser and requires no network, accounts, external data, or deployments. Do not commit generated `.tmp/` outputs.
 
 ## Sources and related skills
 

@@ -1,6 +1,6 @@
 # Keep a directory prefix when joining URLs
 
-Run in a scratch Cargo project. The base contains a percent-encoded component and a version segment. It also carries a query and fragment so the test checks that adding a slash operates on the parsed path.
+Run in a scratch Cargo project. The base contains a percent-encoded component and a version segment. It also carries a query and fragment so the test checks that adding a slash operates on the parsed path. The fixture's item-name format accepts ASCII letters and digits, spaces, hyphens, underscores, and periods within a name.
 
 Save as `Cargo.toml`.
 
@@ -37,13 +37,19 @@ fn directory_base(mut base: Url) -> Result<Url, &'static str> {
     Ok(base)
 }
 
-fn join_within_directory(base: &Url, route: &str) -> Result<Url, Box<dyn Error>> {
-    assert!(base.path().ends_with('/'), "normalize the directory first");
-    let resolved = base.join(route)?;
-    if resolved.origin() != base.origin() || !resolved.path().starts_with(base.path()) {
-        return Err("resolved URL is outside the configured directory".into());
+fn append_item_name(mut collection: Url, name: &str) -> Result<Url, &'static str> {
+    let valid_characters = name
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b" -_.".contains(&byte));
+    if name.is_empty() || matches!(name, "." | "..") || !valid_characters {
+        return Err("expected one supported item-name segment");
     }
-    Ok(resolved)
+    collection
+        .path_segments_mut()
+        .map_err(|()| "item URL requires path segments")?
+        .pop_if_empty()
+        .push(name);
+    Ok(collection)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -57,11 +63,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     assert_eq!(directory.fragment(), Some("config"));
     assert_eq!(directory_base(directory.clone())?, directory);
 
-    let jobs = join_within_directory(&directory, RELATIVE)?;
+    let jobs = directory.join(RELATIVE)?;
     assert_eq!(jobs.path(), EXPECTED);
     assert_eq!(jobs.query(), Some("limit=2"));
     assert_eq!(jobs.fragment(), None);
     assert_eq!(jobs.origin(), directory.origin());
+    assert!(jobs.path().starts_with(directory.path()));
     assert_eq!(
         jobs.as_str(),
         "https://reports.example.invalid/teams/north%20desk/v1/jobs?limit=2"
@@ -69,16 +76,14 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let status = directory.join("/status")?;
     assert_eq!(status.path(), "/status");
-    assert_eq!(directory.join("../jobs")?.path(), "/teams/north%20desk/jobs");
-    assert!(join_within_directory(&directory, "../jobs").is_err());
-    assert!(join_within_directory(&directory, "/status").is_err());
+    assert!(!status.path().starts_with(directory.path()));
 
-    let mut item = directory.join("jobs/")?;
-    item.path_segments_mut()
-        .map_err(|()| "item URL requires path segments")?
-        .pop_if_empty()
-        .push("night shift");
+    let collection = directory.join("jobs/")?;
+    let item = append_item_name(collection.clone(), "night shift")?;
     assert_eq!(item.path(), "/teams/north%20desk/v1/jobs/night%20shift");
+    for invalid_name in ["", ".", "..", "two/names"] {
+        assert!(append_item_name(collection.clone(), invalid_name).is_err());
+    }
 
     assert!(directory_base(Url::parse("mailto:reports@example.invalid")?).is_err());
     println!("Relative resolution retained v1 and encoded the appended item segment");
@@ -86,4 +91,4 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 ```
 
-Run `cargo run`. The first join drops `v1`. The normalized base retains `v1` when resolving the relative jobs route, and that route uses its own query. Ordinary joins resolve the rooted path and parent-relative route outside `v1/`. The containment check rejects both. The raw item name becomes one encoded segment, and a URL without hierarchical segments is rejected as a directory base.
+Run `cargo run`. The first join drops `v1`. The normalized base retains `v1` when resolving the application-defined jobs route, and that route uses its own query. The rooted status route resolves outside the directory prefix. The item-name policy encodes the space in `night shift` and rejects values that violate the fixture's segment contract. A URL without hierarchical segments is rejected as a directory base.
