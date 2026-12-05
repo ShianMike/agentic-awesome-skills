@@ -36,13 +36,13 @@ Read the existing header nav: element structure, the media query that switches l
 ### 2. Implement the disclosure
 
 - Toggle with a native `<button type="button">` carrying `aria-expanded="false"` and `aria-controls` pointing at the panel's `id`. Native buttons already fire Enter and Space; do not rebuild them with `div` plus click handlers.
-- Hide the collapsed panel with `display: none` (or the `hidden` attribute), never with `opacity: 0`, `visibility: hidden`-free tricks, or off-screen positioning: only `display: none` and `visibility: hidden` remove the links from the tab order.
-- Open and close by toggling the panel's `hidden` state and syncing `aria-expanded` in one place. Set `hidden` only inside the collapsed-width media query so a wide viewport always shows the links regardless of stored state.
+- Use CSS `display: none` for the collapsed panel below the breakpoint. This hides the links and removes them from the tab order.
+- Update the mobile open state (the fixture uses `data-open`) and `aria-expanded` in the same button handler. At the desktop breakpoint, hide the button and set the panel's `display` to its desktop value for both stored states. If you use the HTML `hidden` attribute, use `matchMedia` in JavaScript to set `panel.hidden = isMobile && !open` on load, on toggle clicks, and when the breakpoint changes.
 - Keep the browser's `:focus-visible` ring on the button and the links; do not add `outline: none` without a visible replacement.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script against your page or the included corrected fixture. It measures, at 375px and 1280px: initial `aria-expanded`, click toggle state plus panel geometry, Enter/Space toggling, that `Tab` from the collapsed toggle skips the hidden links, a non-`none` computed focus ring after keyboard focus, and that the desktop layout shows links with the toggle gone. Report any assertion that could not be measured, including untested browsers or screen readers.
+Run the reference fixture's Playwright script against your page or the included corrected fixture. At 375px it checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. At 1280px it checks that the toggle is hidden and the first nav link is visible and accepts focus. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 

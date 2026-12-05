@@ -41,7 +41,6 @@ Extract to `.tmp/theme-switch.html`:
   function apply(theme) {
     root.setAttribute('data-theme', theme);
     toggle.setAttribute('aria-pressed', String(theme === 'dark'));
-    toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
   }
   apply(root.getAttribute('data-theme'));
   toggle.addEventListener('click', () => {
@@ -52,7 +51,7 @@ Extract to `.tmp/theme-switch.html`:
 </html>
 ```
 
-The attribute is the only mechanism: the OS preference sets it once at load, the toggle is authoritative afterwards, and `color-scheme` follows the same selectors as the tokens.
+The OS preference sets the attribute once at load, the toggle is authoritative afterwards, and `color-scheme` follows the same selectors as the tokens. The button keeps the accessible name “Dark theme” in both states, with `aria-pressed` indicating whether dark theme is active.
 
 ## Naive baseline page (fails)
 
@@ -98,11 +97,10 @@ Extract to `.tmp/theme-switch-broken.html`:
   function apply(theme) {
     root.classList.toggle('dark', theme === 'dark');
     toggle.setAttribute('aria-pressed', String(theme === 'dark'));
-    toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
   }
-  apply(window.matchMedia('(prefers-color-scheme: dark)').matches);
+  apply(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   toggle.addEventListener('click', () => {
-    apply(!root.classList.contains('dark'));
+    apply(root.classList.contains('dark') ? 'light' : 'dark');
   });
 </script>
 </body>
@@ -120,7 +118,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 
 async function state(page) {
-  return page.evaluate(() => {
+  const styles = await page.evaluate(() => {
     const body = getComputedStyle(document.body);
     const root = getComputedStyle(document.documentElement);
     const fg = body.color.match(/\d+/g).map(Number);
@@ -141,6 +139,8 @@ async function state(page) {
       ariaPressed: document.getElementById('theme-toggle').getAttribute('aria-pressed'),
     };
   });
+  const darkToggle = page.getByRole('button', { name: 'Dark theme', exact: true });
+  return { ...styles, darkToggleNamed: await darkToggle.count() === 1 };
 }
 
 async function main() {
@@ -160,6 +160,8 @@ async function main() {
   const initial = await state(page);
   expect('dark OS: initial render uses dark tokens', initial.bg, initial.bg === 'rgb(20, 20, 26)');
   expect('dark OS: color-scheme is dark', initial.colorScheme, initial.colorScheme === 'dark');
+  expect('dark OS: the Dark theme button is pressed', initial,
+    initial.darkToggleNamed && initial.ariaPressed === 'true');
   expect(`dark OS: text contrast passes AA (${initial.contrast}:1)`, initial.contrast,
     parseFloat(initial.contrast) >= 4.5);
 
@@ -168,15 +170,18 @@ async function main() {
   const light = await state(page);
   expect('toggle: switches to light tokens under a dark OS', light.bg, light.bg === 'rgb(255, 255, 255)');
   expect('toggle: color-scheme follows to light', light.colorScheme, light.colorScheme === 'light');
-  expect('toggle: button reflects aria-pressed="false"', light.ariaPressed, light.ariaPressed === 'false');
-  expect(`light theme: text contrast passes AA (${light.contrast}:1)`, light.contrast,
+  expect('toggle: the Dark theme button is unpressed', light,
+    light.darkToggleNamed && light.ariaPressed === 'false');
+  expect(`after toggle: rendered text contrast passes AA (${light.contrast}:1)`, light.contrast,
     parseFloat(light.contrast) >= 4.5);
 
   // Toggle back to dark still works
   await page.click('#theme-toggle');
   const darkAgain = await state(page);
   expect('toggle: returns to dark tokens on the second click', darkAgain.bg,
-    darkAgain.bg === 'rgb(20, 20, 26)' && darkAgain.ariaPressed === 'true');
+    darkAgain.bg === 'rgb(20, 20, 26)');
+  expect('toggle: the Dark theme button is pressed again', darkAgain,
+    darkAgain.darkToggleNamed && darkAgain.ariaPressed === 'true');
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

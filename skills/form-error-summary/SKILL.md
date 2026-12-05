@@ -14,7 +14,7 @@ tags: [forms, validation, error-recovery, accessibility, keyboard, frontend]
 
 ## Overview
 
-When a submit fails validation, show one focusable error summary at the top of the form listing every failed field as a link that jumps focus to that field, keep everything the user typed, mark the failed inputs with `aria-invalid` and inline messages via `aria-describedby`, and move focus to the summary itself so the recovery path is announced first. A runnable browser fixture drives a failed submit with the keyboard and measures the summary, its links, focus behavior, inline wiring, and value preservation, and demonstrates a generic-error baseline that loses the user's place and their input.
+When a submit fails validation, show one focusable error summary at the top of the form listing every failed field as a link that jumps focus to that field, keep everything the user typed, mark the failed inputs with `aria-invalid` and inline messages via `aria-describedby`, and move focus to the summary itself so the recovery path is announced first. A runnable browser fixture drives a failed submit with the keyboard and checks the summary, its links, focus behavior, inline wiring, and value preservation. The generic-error baseline provides no focus or links to help users find the errors.
 
 ## When to Use
 
@@ -37,13 +37,13 @@ Identify the fields, their validation rules, and the exact error message for eac
 
 - On failed submit, render a summary container with a heading ("There is a problem") and one link per failed field. Each link's `href` points at the field's `id`; clicking (or Enter on) the link moves focus to the field — give the field `tabindex="-1"` for programmatic focus or focus the input directly in the handler.
 - Move focus to the summary container (`tabindex="-1"`) immediately after the failed submit, so screen readers announce the problem list before anything else.
-- Mark each failed input `aria-invalid="true"` and link its inline message with `aria-describedby`; remove both when the field passes on the next attempt.
+- Mark each failed input `aria-invalid="true"` and add its inline error ID to the existing space-separated `aria-describedby` IDs. On every submit, clear each passing field's invalid flag and inline error and remove only its error ID, even if other fields still fail. Keep any existing hints linked.
 - Never clear or reset the form on failure: the user's typed values survive every failed submit. Validate after submit, not on every keystroke.
 - Re-validate on the next submit and rebuild the summary from scratch so fixed fields disappear from it.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It submits an invalid form with the keyboard and measures: the summary appears and receives focus; it lists a link per failed field; activating a link moves focus to that field; inline messages are wired with `aria-invalid`/`aria-describedby`; every typed value survives the failed submit; and fixing the flagged fields clears the summary on the next submit. Report what was not measured.
+Run the reference fixture's Playwright script. It checks that a failed keyboard submit focuses the summary, each link focuses its own field with an associated inline error, and typed values survive. Correct one field and check that its error clears while its hint and the other field's error remain. Then correct the remaining field and check that the summary clears. Report any behavior the script leaves untested.
 
 ## Examples
 

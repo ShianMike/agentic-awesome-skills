@@ -1,6 +1,6 @@
 # Verify ZoneInfo wall times through UTC
 
-The fixture compares attaching a zone directly with validating both folds through UTC. Use CPython 3.11 with the first-party `tzdata` package installed when the system lacks IANA data. For reproducibility with the package on Windows PowerShell, set `$env:PYTHONTZPATH = ''` in the test shell.
+The fixture compares attaching a zone directly with validating both folds through UTC. Use CPython 3.11 or later and install the first-party `tzdata` package if the system lacks IANA data. By default, `ZoneInfo` looks for system zone files and falls back to the package. Set the Python process's `PYTHONTZPATH` to an empty value to select the package explicitly. Use the same package version as the service when comparing its output.
 
 Save the Python block as `verify_zoneinfo_resolution.py`. Run both commands from a scratch directory.
 
@@ -45,7 +45,7 @@ def resolve(wall, zone, choice="reject"):
 
 
 def utc_strings(instants):
-    return [item.isoformat(timespec="minutes").replace("+00:00", "Z") for item in instants]
+    return [item.isoformat().replace("+00:00", "Z") for item in instants]
 
 
 def resolution(wall, zone, choice):
@@ -69,13 +69,15 @@ def main():
     lord_howe = ZoneInfo("Australia/Lord_Howe")
     repeated = datetime(2024, 11, 3, 1, 30)
     skipped = datetime(2024, 3, 10, 2, 30)
+    precise = datetime(2024, 3, 11, 2, 30, 45, 123456)
     cases = [
-        ("ordinary", datetime(2024, 3, 11, 2, 30), new_york, ["2024-03-11T06:30Z"]),
+        ("ordinary", datetime(2024, 3, 11, 2, 30), new_york, ["2024-03-11T06:30:00Z"]),
+        ("precise", precise, new_york, ["2024-03-11T06:30:45.123456Z"]),
         ("new-york-gap", skipped, new_york, []),
-        ("new-york-fold", repeated, new_york, ["2024-11-03T05:30Z", "2024-11-03T06:30Z"]),
+        ("new-york-fold", repeated, new_york, ["2024-11-03T05:30:00Z", "2024-11-03T06:30:00Z"]),
         ("lord-howe-gap", datetime(2024, 10, 6, 2, 15), lord_howe, []),
         ("lord-howe-fold", datetime(2024, 4, 7, 1, 45), lord_howe,
-         ["2024-04-06T14:45Z", "2024-04-06T15:15Z"]),
+         ["2024-04-06T14:45:00Z", "2024-04-06T15:15:00Z"]),
     ]
     failed = []
     for label, wall, zone, expected in cases:
@@ -94,10 +96,13 @@ def main():
             "fold": resolution(repeated, new_york, "reject"),
             "earlier": resolution(repeated, new_york, "earlier"),
             "later": resolution(repeated, new_york, "later"),
+            "precise": resolution(precise, new_york, "reject"),
         }
         print(json.dumps({"choices": choices}))
         assert choices == {"gap": "nonexistent local time", "fold": "ambiguous local time",
-                           "earlier": "2024-11-03T05:30Z", "later": "2024-11-03T06:30Z"}
+                           "earlier": "2024-11-03T05:30:00Z",
+                           "later": "2024-11-03T06:30:00Z",
+                           "precise": "2024-03-11T06:30:45.123456Z"}
         assert resolve(datetime(2024, 3, 11, 2, 30), new_york) == datetime(
             2024, 3, 11, 6, 30, tzinfo=timezone.utc
         )

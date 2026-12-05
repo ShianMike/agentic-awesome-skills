@@ -37,6 +37,15 @@ fn directory_base(mut base: Url) -> Result<Url, &'static str> {
     Ok(base)
 }
 
+fn join_within_directory(base: &Url, route: &str) -> Result<Url, Box<dyn Error>> {
+    assert!(base.path().ends_with('/'), "normalize the directory first");
+    let resolved = base.join(route)?;
+    if resolved.origin() != base.origin() || !resolved.path().starts_with(base.path()) {
+        return Err("resolved URL is outside the configured directory".into());
+    }
+    Ok(resolved)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let raw = Url::parse(BASE)?;
     let wrong = raw.join(RELATIVE)?;
@@ -48,7 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     assert_eq!(directory.fragment(), Some("config"));
     assert_eq!(directory_base(directory.clone())?, directory);
 
-    let jobs = directory.join(RELATIVE)?;
+    let jobs = join_within_directory(&directory, RELATIVE)?;
     assert_eq!(jobs.path(), EXPECTED);
     assert_eq!(jobs.query(), Some("limit=2"));
     assert_eq!(jobs.fragment(), None);
@@ -60,6 +69,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let status = directory.join("/status")?;
     assert_eq!(status.path(), "/status");
+    assert_eq!(directory.join("../jobs")?.path(), "/teams/north%20desk/jobs");
+    assert!(join_within_directory(&directory, "../jobs").is_err());
+    assert!(join_within_directory(&directory, "/status").is_err());
 
     let mut item = directory.join("jobs/")?;
     item.path_segments_mut()
@@ -74,4 +86,4 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 ```
 
-Run `cargo run`. The first join drops `v1`. The normalized base retains `v1` when resolving the relative jobs route, and that route uses its own query. A rooted status route resolves at the origin root. The raw item name becomes one encoded segment, and a URL without hierarchical segments is rejected as a directory base.
+Run `cargo run`. The first join drops `v1`. The normalized base retains `v1` when resolving the relative jobs route, and that route uses its own query. Ordinary joins resolve the rooted path and parent-relative route outside `v1/`. The containment check rejects both. The raw item name becomes one encoded segment, and a URL without hierarchical segments is rejected as a directory base.

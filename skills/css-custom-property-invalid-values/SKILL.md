@@ -2,7 +2,7 @@
 name: css-custom-property-invalid-values
 description: "Diagnose CSS layouts and themes that lose styles after custom property substitution. Verify typed registration, inheritance, and fallbacks in a real browser."
 category: development
-risk: safe
+risk: critical
 source: self
 source_type: self
 date_added: "2026-12-05"
@@ -56,7 +56,7 @@ A card uses `gap: var(--card-gap, 24px)`. One theme accidentally sets the token 
 
 ## Safety and side effects
 
-The fixture renders synthetic markup in a temporary local browser profile. It uses no account or external page. When working in an application, use an agreed component and theme scope and verify other consumers before editing the shared token.
+The fixture renders synthetic markup in a temporary local browser profile. It uses no account or external page. An application repair edits the shared token or its registration. Use an agreed component and theme scope and verify other consumers before editing.
 
 ## Sources and related skills
 

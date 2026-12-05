@@ -1,6 +1,6 @@
 # Verify Cached XLSX Formula Results
 
-Save the Python block as `verify_formula_cache.py` in a disposable folder. Use a Python environment with XlsxWriter and openpyxl. It generates the synthetic workbook in memory.
+Save the Python block as `verify_formula_cache.py` in a disposable folder. Use Python 3.10 or later with XlsxWriter and openpyxl. The script generates the synthetic workbook in memory.
 
 ```console
 python verify_formula_cache.py default-cache

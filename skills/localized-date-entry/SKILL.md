@@ -25,7 +25,7 @@ Let users type a date in the order and separators their locale expects — `13.0
 ## Prerequisites
 
 - A form in a browser environment with `Intl.DateTimeFormat` support (all current browsers; the fixture needs no polyfill). No network access, accounts, or external services; fixtures are synthetic.
-- A browser automation runner such as Playwright that can create per-locale contexts (`browser.newContext({ locale })`) for verification.
+- A browser automation runner such as Playwright that can set the browser locale independently of the application's active locale.
 
 ## How It Works
 
@@ -35,21 +35,21 @@ Identify the input element, the locales the page must serve, and where the parse
 
 ### 2. Implement locale-aware entry
 
-- Derive the pattern once from the default locale: `new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(...)`, keeping the part order and literal separators. Set the input's `placeholder` from it (`DD.MM.YYYY`, `MM/DD/YYYY`, `YYYY/MM/DD`).
-- Build a per-locale parser from that same pattern: match numeric groups in the part order, then validate month 1-12 and day against the real month length (including leap years) instead of trusting `Date` coercion.
+- Pass the application's active locale to `new Intl.DateTimeFormat(activeLocale, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(...)`. Keep the part order and literal separators. Rebuild the parser, placeholder, and error example from that pattern whenever the application's locale changes.
+- Build the parser from that same pattern. Match numeric groups in the part order, require a positive year, validate month 1-12, and check the day against the real month length (including leap years).
 - On rejection, show the error message linked with `aria-describedby`, set `aria-invalid="true"` on the input, and announce it with `role="alert"`. On success, expose the canonical `YYYY-MM-DD` value for storage.
 - Do not use `new Date(value)` on user input: it falls back to US order, silently rolls over out-of-range days in some engines, and returns `Invalid Date` for otherwise valid `13.02.2026`.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It creates `de-DE`, `en-US`, and `ja-JP` contexts and measures: the placeholder per locale, acceptance and canonical value of each locale's valid date, rejection of out-of-range days and of the other region's ambiguous order, and the error's accessibility wiring. Report the locales and engines actually tested; do not claim untested locales.
+Run the reference fixture's Playwright script. It switches the app among `en-US`, `de-DE`, and `ja-JP` with an `en-US` browser locale. It checks each placeholder, canonical value for valid dates, and error wiring for year zero, other out-of-range values, and inputs invalid in the active format. Report the app locales and engines tested.
 
 ## Examples
 
 ```text
 User request: "German users get 'Invalid Date' when typing 13.02.2026 into our date field, and 03/04/2026 is read as March 4 for everyone."
 Inputs: the date form field; supported locales de-DE, en-US, ja-JP; Playwright 1.x with a local Chromium.
-Expected result: each locale shows its own placeholder, accepts its own valid dates as the correct canonical YYYY-MM-DD, rejects impossible dates and foreign orders with an announced error; all fixture assertions pass in every tested locale.
+Expected result: each locale shows its own placeholder, saves valid dates as YYYY-MM-DD, and exposes an accessible error for dates that fail the active pattern or range checks.
 ```
 
 The runnable fixture, the naive baseline, and the exact commands are in [verify-date-entry.md](references/verify-date-entry.md).
@@ -57,6 +57,7 @@ The runnable fixture, the naive baseline, and the exact commands are in [verify-
 ## Limitations
 
 - Covers typed dates with Gregorian calendar, four-digit years, and Western digits. Full-width digits, non-Gregorian calendars (e.g. `ja-JP-u-ca-japanese`), two-digit years, and month names ("March 4, 2026") need a locale-specific extension of the parser.
+- A date that fits two formats is interpreted in the active locale's order. For example, `03/04/2026` is March 4 in US English. Confirmation of ambiguous dates requires a separate product rule.
 - The parser validates the date's structure and range; it does not check business rules such as "date of birth must be in the past" or age minimums — layer those after parsing.
 - The fixture measures three locales in headless Chromium; other locales, engines, and real screen-reader announcements must be checked separately. A mobile on-screen keyboard layout is not measured.
 - Do not infer that passing the fixture means all locales work: only the asserted behaviors in the tested locales are established.

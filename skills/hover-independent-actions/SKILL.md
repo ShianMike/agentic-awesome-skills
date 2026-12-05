@@ -1,6 +1,6 @@
 ---
 name: hover-independent-actions
-description: "Make hover-revealed actions reachable by keyboard and touch: show on :focus-within, always show under (hover: none), and verify with a browser fixture. Use when row actions appear only on mouse-over."
+description: "Reveal row actions on keyboard focus and keep them visible on touch-only and hybrid devices. Use when actions appear only on mouse hover."
 category: design
 risk: critical
 source: self
@@ -14,7 +14,7 @@ tags: [keyboard, pointer, hover, touch, accessibility, css, frontend]
 
 ## Overview
 
-Actions that appear only when a mouse pointer hovers over their row or card are invisible to keyboard users (the control is focusable but cannot be seen) and to touch users (there is no hover to reveal them). This skill adds the two missing reveal paths — `:focus-within` for keyboard focus and an always-visible rule under `@media (hover: none)` for touch — keeps the browser's focus ring, and verifies all three input paths in a real browser. A runnable fixture measures the reveal state under keyboard focus, mouse hover, and emulated touch, and demonstrates the hover-only baseline that strands keyboard and touch users.
+Actions that appear only when a mouse pointer hovers over their row or card can be invisible to keyboard and touch users. This skill adds `:focus-within` for keyboard focus and an always-visible rule when the primary input cannot hover or any pointer is coarse. A runnable fixture checks the focus ring and reveal behavior with keyboard, mouse, touch-only, and hybrid input emulation and demonstrates the hover-only baseline.
 
 ## When to Use
 
@@ -25,31 +25,30 @@ Actions that appear only when a mouse pointer hovers over their row or card are 
 ## Prerequisites
 
 - The list, table, or card grid whose actions reveal on hover, and the actions' markup (real focusable elements: `<a>`, `<button>`).
-- A browser automation runner such as Playwright that can drive keyboard focus, mouse hover, and `(hover: none)` media emulation. No network, accounts, or external services; fixtures are synthetic.
+- Playwright with local Chromium to drive keyboard focus, mouse hover, and touch input under touch-only and hybrid pointer media conditions. No network, accounts, or external services; fixtures are synthetic.
 
 ## How It Works
 
 ### 1. Establish the inputs
 
-Find every `:hover` rule that reveals or enables controls. For each, identify the interactive elements inside the revealed region and confirm they remain in the tab order even while visually hidden (opacity- or visibility-hidden elements usually are — that is exactly the bug: invisible focus).
+Find every `:hover` rule that reveals or enables controls. Identify what hides the controls at rest. An element hidden with `opacity: 0` can still receive focus. A control hidden with `visibility: hidden` or `display: none` cannot receive focus to trigger `:focus-within`. Replace that hiding mechanism with opacity or use a visible, keyboard-accessible control to reveal the actions.
 
 ### 2. Add the missing reveal paths
 
 - Duplicate the hover reveal for keyboard: `.row:hover .actions, .row:focus-within .actions { … }` so the actions appear when anything inside the row has focus. Keep them visible for the whole focus stay, not a transition flash.
-- Add a touch fallback: under `@media (hover: none)`, render the actions permanently visible — touch devices have no hover to trigger the reveal.
-- Do not `display: none` the actions for non-hover users as the "fix": that removes the controls entirely instead of making them reachable. Keep the elements in the accessibility tree and visible on their own triggers.
+- Keep actions visible under `@media (hover: none), (any-pointer: coarse)`. The second condition includes hybrid devices where the primary pointer can hover and a touchscreen is also available.
 - Keep the browser `:focus-visible` ring on the revealed controls; never pair a hover reveal with `outline: none`.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It measures the actions' computed opacity in three states: focused by keyboard Tab (must be visible), under mouse hover (must be visible), and under emulated `(hover: none)` with no pointer (must be visible). It also checks the revealed control keeps a non-`none` focus outline. Report any input path not tested.
+Run the reference fixture's Playwright script. It checks that Tab reaches and reveals the action with a nonzero, nontransparent focus outline, mouse hover reveals actions, and actions are already visible and can be tapped in both touch-only and hybrid media conditions. Report any input path left untested.
 
 ## Examples
 
 ```text
 User request: "Our file list shows Rename and Delete only on hover. Keyboard users tab into invisible links and mobile users see nothing."
 Inputs: the file list markup with hover-revealed actions; Playwright 1.x with a local Chromium.
-Expected result: actions are visible under keyboard focus, mouse hover, and (hover: none) touch emulation, with a visible focus outline; all fixture assertions pass.
+Expected result: actions appear under keyboard focus and mouse hover, stay visible in touch-only and hybrid conditions, and have a visible keyboard focus outline.
 ```
 
 The runnable fixture, the hover-only baseline, and the exact commands are in [verify-hover-actions.md](references/verify-hover-actions.md).
@@ -57,9 +56,8 @@ The runnable fixture, the hover-only baseline, and the exact commands are in [ve
 ## Limitations
 
 - Covers reveal behavior of controls inside a repeated container (row/card). Whole-page overlays, tooltips with delays, drag-to-reveal gestures, and long-press menus are not covered.
-- The fixture emulates `(hover: none)` via media emulation; it does not drive a real finger on a real touch device, and hybrid devices (mouse + touchscreen) may match either media feature in practice.
-- The assertions measure visibility (opacity) and focusability, not whether the revealed design is discoverable; permanently visible actions may be the better design decision and is out of scope.
-- Passing the fixture does not certify every input method; only keyboard focus, mouse hover, and emulated no-hover are established.
+- The fixture uses Chromium touch emulation and a Chromium-specific hybrid media configuration. Check physical touch and hybrid devices separately.
+- The assertions measure visibility, focus, and synthetic activation. Evaluate discoverability and focus-indicator contrast on the actual page.
 
 ## Safety and side effects
 
@@ -67,6 +65,7 @@ The workflow edits project frontend code (state change: `risk: critical`) only w
 
 ## Sources and related skills
 
-- MDN: [`:focus-within`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-within), [`@media (hover)`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover), [`:hover`](https://developer.mozilla.org/en-US/docs/Web/CSS/:hover)
+- MDN: [`:focus-within`](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-within), [`visibility`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/visibility), [`:hover`](https://developer.mozilla.org/en-US/docs/Web/CSS/:hover)
+- W3C Media Queries Level 4: [Primary and any pointer capabilities](https://www.w3.org/TR/mediaqueries-4/#any-input)
 - WCAG 2.2: [2.1.1 Keyboard](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html), [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)
 - Related skills: `responsive-nav-disclosure`, `better-accessibility`, `improve-animations`, `fixing-accessibility`

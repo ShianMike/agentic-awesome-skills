@@ -46,14 +46,12 @@ Extract to `.tmp/delete-list.html`:
     const row = button.closest('li');
     const rows = Array.from(list.querySelectorAll('li'));
     const index = rows.indexOf(row);
-    const nextRow = rows[index + 1] || rows[index - 1] || null;
+    const nextRow = rows[index + 1] || rows[index - 1];
+    const target = nextRow?.querySelector('button[data-action="delete"]') ||
+      document.getElementById('list-heading');
     row.remove();
+    target.focus();
     updateCount();
-    if (nextRow) {
-      nextRow.querySelector('button').focus();
-    } else {
-      document.getElementById('list-heading').focus();
-    }
   });
 </script>
 </body>
@@ -105,21 +103,21 @@ Extract to `.tmp/verify_deletion_focus.js` and run with a locally installed Play
 
 ```javascript
 const { chromium } = require('playwright');
-const path = require('path');
+const { pathToFileURL } = require('node:url');
 
-function focusState(page) {
-  return page.evaluate(() => {
+function recoveryState(page, targetSelector) {
+  return page.evaluate((selector) => {
     const el = document.activeElement;
+    const count = document.getElementById('count');
+    const style = getComputedStyle(el);
     return {
-      id: el.id || '',
-      tag: el.tagName,
-      text: (el.textContent || '').trim(),
-      row: el.closest ? (el.closest('li') ? el.closest('li').dataset.name : '') : '',
-      onBody: el === document.body,
-      outline: el === document.body ? 'n/a' : getComputedStyle(el).outlineStyle,
-      count: document.getElementById('count') ? document.getElementById('count').textContent.trim() : '',
+      focused: el.id || el.tagName,
+      expectedTargetFocused: el === document.querySelector(selector),
+      outline: { style: style.outlineStyle, width: parseFloat(style.outlineWidth) },
+      countRole: count?.getAttribute('role'),
+      countText: count?.textContent.trim(),
     };
-  });
+  }, targetSelector);
 }
 
 async function main() {
@@ -127,43 +125,31 @@ async function main() {
   if (!fixture) throw new Error('usage: node verify_deletion_focus.js <fixture.html>');
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto('file://' + path.resolve(fixture));
+  await page.goto(pathToFileURL(fixture).href);
   const failures = [];
   const expect = (name, actual, ok) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' ' + JSON.stringify(actual)}`);
     if (!ok) failures.push(name);
   };
 
-  // Delete row 1 with Enter: focus must move to the next row's Delete
-  await page.locator('li[data-name="report.pdf"] button').focus();
-  await page.keyboard.press('Enter');
-  const afterFirst = await focusState(page);
-  expect('after deleting row 1, focus is on the next row (budget.xlsx)',
-    [afterFirst.row, afterFirst.onBody], afterFirst.row === 'budget.xlsx' && afterFirst.onBody === false);
-
-  // Delete the last row (notes.txt): focus must move to the previous row
-  await page.locator('li[data-name="notes.txt"] button').focus();
-  await page.keyboard.press('Enter');
-  const afterLast = await focusState(page);
-  expect('after deleting the last row, focus is on the previous row (budget.xlsx)',
-    [afterLast.row, afterLast.onBody], afterLast.row === 'budget.xlsx' && afterLast.onBody === false);
-
-  // Delete the final row: focus must move to the heading, not body
-  await page.locator('li[data-name="budget.xlsx"] button').focus();
-  await page.keyboard.press('Enter');
-  const afterEmpty = await focusState(page);
-  expect('after emptying the list, focus is on the list heading',
-    [afterEmpty.id, afterEmpty.onBody], afterEmpty.id === 'list-heading' && afterEmpty.onBody === false);
-
-  // Announced count and visible focus ring on the recovery target
-  const countText = await page.evaluate(() => {
-    const el = document.getElementById('count');
-    return el ? el.textContent.trim() : '';
-  });
-  expect('item count is announced from a role="status" region', countText,
-    countText === '0 files.' || countText === '0 files' || countText.length > 0);
-  expect('recovery target keeps a visible outline (not none)', afterEmpty.outline,
-    afterEmpty.outline !== 'none');
+  const deleteButton = (name) => `li[data-name="${name}"] button[data-action="delete"]`;
+  const budgetDelete = deleteButton('budget.xlsx');
+  const steps = [
+    { remove: 'report.pdf', target: budgetDelete, label: "next row's Delete", count: '2 files.' },
+    { remove: 'notes.txt', target: budgetDelete, label: "previous row's Delete", count: '1 file.' },
+    { remove: 'budget.xlsx', target: '#list-heading', label: 'list heading', count: '0 files.' },
+  ];
+  for (const step of steps) {
+    await page.locator(deleteButton(step.remove)).focus();
+    await page.keyboard.press('Enter');
+    const state = await recoveryState(page, step.target);
+    expect(`after deleting ${step.remove}, focus lands on the ${step.label}`,
+      state, state.expectedTargetFocused);
+    expect(`after deleting ${step.remove}, the status region reads "${step.count}"`,
+      state, state.countRole === 'status' && state.countText === step.count);
+    expect(`after deleting ${step.remove}, the focused target has a nonzero outline`,
+      state.outline, state.outline.style !== 'none' && state.outline.width > 0);
+  }
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

@@ -28,7 +28,7 @@ tags: [rust, tokio, async, watch, concurrency]
 
 - Verify the payload represents the latest state, such as a configuration or status snapshot. New sends can replace intermediate values before a subscriber reads them.
 - Check whether every update needs separate delivery. A queue or stream with the required backpressure and reliability fits that contract.
-- Plan initial application explicitly. A new receiver considers the current state seen, so read it first when the task needs to apply it at startup.
+- Plan initial application explicitly. A new receiver considers the subscription-time value seen, but a sender can replace it before the startup read. If startup must apply the current snapshot, read it with `borrow_and_update()` so the following `changed()` does not deliver that same publication again.
 - Check shutdown behavior. `changed()` can yield a final unseen value after the last sender drops. Once the current value is seen and the channel is closed, it returns an error.
 
 ## 2. Mark the snapshot the consumer actually reads
@@ -43,7 +43,7 @@ tags: [rust, tokio, async, watch, concurrency]
 - Publish A and wait for `changed()` to acknowledge it. Publish B before reading the snapshot.
 - Record which snapshot is applied and what the next `changed()` observes. A plain borrow can read B while leaving its first observation pending.
 - Assert the corrected loop applies B once in this interleaving. Test a separate channel with an unseen final value when the sender closes.
-- Test explicit initial-state application when deploying changes to a subscriber that must load current configuration at startup.
+- In a startup test, publish after subscribing but before the first snapshot. Check that the startup path applies that publication once when it enters the notification loop.
 
 ## Example
 

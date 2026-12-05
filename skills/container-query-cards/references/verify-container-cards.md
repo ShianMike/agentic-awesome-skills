@@ -109,7 +109,7 @@ Extract to `.tmp/container-cards-broken.html`:
 </html>
 ```
 
-At a 1280px viewport the media query turns both cards horizontal, so the sidebar card — with roughly 160px of text room — gets a cramped text column; the component never responds to its own 300px container.
+At a 1280px viewport the media query turns both cards horizontal, so the sidebar card gets a cramped text column. The component never responds to its own 300px container.
 
 ## Verification script
 
@@ -120,14 +120,21 @@ const { chromium } = require('playwright');
 const path = require('path');
 
 function measure(page, id) {
-  return page.evaluate((cardId) => {
-    const card = document.getElementById(cardId);
+  return page.evaluate((regionId) => {
+    const region = document.getElementById(regionId);
+    const card = region.querySelector('.media-card');
+    const bounds = region.getBoundingClientRect();
     const thumb = card.querySelector('.thumb').getBoundingClientRect();
     const text = card.querySelector('.title').getBoundingClientRect();
+    const crossesRegion = [card, ...card.querySelectorAll('*')].some((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return left < bounds.left - 1 || right > bounds.right + 1;
+    });
     return {
       cardWidth: card.getBoundingClientRect().width,
       horizontal: thumb.right <= text.left + 1 && text.top < thumb.bottom,
       stacked: Math.abs(text.left - thumb.left) < 2 && text.top >= thumb.bottom - 1,
+      overflow: crossesRegion || region.scrollWidth > region.clientWidth + 1,
     };
   }, id);
 }
@@ -145,8 +152,8 @@ async function main() {
     if (!ok) failures.push(name);
   };
 
-  const mainCard = await measure(page, 'main-card');
-  const sidebarCard = await measure(page, 'sidebar-card');
+  const mainCard = await measure(page, 'main-col');
+  const sidebarCard = await measure(page, 'sidebar-col');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
 
   expect(`main card is wide (${Math.round(mainCard.cardWidth)}px)`, mainCard.cardWidth, mainCard.cardWidth > 400);
@@ -156,6 +163,8 @@ async function main() {
     sidebarCard.cardWidth < 400);
   expect('sidebar card with the same markup stacks inside its own container', sidebarCard,
     sidebarCard.stacked === true && sidebarCard.horizontal === false);
+  expect('no horizontal overflow from the main column', mainCard.overflow, !mainCard.overflow);
+  expect('no horizontal overflow from the sidebar', sidebarCard.overflow, !sidebarCard.overflow);
   expect('no horizontal overflow on the page', overflow, overflow === false);
 
   await browser.close();

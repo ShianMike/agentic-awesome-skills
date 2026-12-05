@@ -41,14 +41,15 @@ tags: [rust, compression, gzip, flate2]
 ## 3. Verify completeness before publishing
 
 - Compare output bytes or record IDs from all members. A successful read of one member alone cannot establish completeness.
-- Damage or truncate a later member in a synthetic copy. Assert the whole-file decode fails, even if the earlier member is valid.
+- Corrupt the checksum or cut inside a later member in a synthetic copy. Assert that the whole-file decode fails even if the earlier member is valid.
+- Remove an entire later member in a separate case. The remaining members still form a valid gzip stream. Detect the missing payload with an independently expected byte count, record count, or manifest.
 - For framed input, assert that the next field can be read byte for byte after the member.
 - Decode into private staging before publishing. Preserve read errors and check the existing output boundary before replacing an artifact.
 - For large files, enforce the application's output-size limit while streaming into private staging. Treat hitting a byte budget and reaching a clean end of stream as distinct outcomes.
 
 ## Example
 
-Run [Decode all gzip members](references/decode-all-gzip-members.md). It reproduces a successful partial read, rejects a damaged later member, and checks that a framed reader preserves a following field.
+Run [Decode all gzip members](references/decode-all-gzip-members.md). It reproduces a successful partial read, rejects a damaged or partly missing later member, checks for a missing whole member, and verifies that a framed reader preserves a following field.
 
 ## Limitations
 

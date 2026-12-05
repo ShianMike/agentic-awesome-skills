@@ -6,7 +6,7 @@ Use Python 3.11 with `playwright==1.65.2` and an installed Chrome. Save as `veri
 import argparse
 import json
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=("expanded-track", "fixed-track"))
@@ -78,14 +78,27 @@ with sync_playwright() as playwright:
             metrics["keyboard_reached_scroller"] = page.evaluate(
                 "document.activeElement.id === 'scroller'"
             )
-            page.keyboard.press("ArrowRight")
-            page.wait_for_function("document.querySelector('#scroller').scrollLeft > 0")
-            metrics["keyboard_scrolled"] = True
-            metrics["far_column_in_view"] = region.evaluate("""region => {
-              region.scrollLeft = region.scrollWidth;
-              const last = document.querySelector("#last-column").getBoundingClientRect();
-              return last.right <= region.getBoundingClientRect().right + 1;
-            }""")
+            far_column_in_view = """() => {
+              const region = document.getElementById('scroller');
+              const last = document.getElementById('last-column').getBoundingClientRect();
+              const left = region.getBoundingClientRect().left + region.clientLeft;
+              const right = left + region.clientWidth;
+              return last.left >= left - 1 && last.right <= right + 1;
+            }"""
+            for _ in range(30):
+                if page.evaluate(far_column_in_view):
+                    break
+                before = region.evaluate("region => region.scrollLeft")
+                page.keyboard.press("ArrowRight")
+                try:
+                    page.wait_for_function(
+                        "before => document.getElementById('scroller').scrollLeft > before",
+                        arg=before, timeout=500,
+                    )
+                except PlaywrightTimeoutError:
+                    break
+                metrics["keyboard_scrolled"] = True
+            metrics["far_column_in_view"] = page.evaluate(far_column_in_view)
         results.append(metrics)
         page.close()
     browser_version = browser.version
@@ -97,7 +110,7 @@ assert all(row["exportRight"] <= row["viewport"] for row in results), "Primary a
 for row in results[:2]:
     assert row["innerWidth"] > row["regionWidth"]
     assert row["keyboard_reached_scroller"] and row["keyboard_scrolled"]
-    assert row["far_column_in_view"]
+    assert row["far_column_in_view"], "Keyboard scrolling did not reveal the far column"
 assert results[-1]["innerWidth"] == results[-1]["regionWidth"]
 ```
 
@@ -107,4 +120,4 @@ python verify_table_scroll.py fixed-track
 ```
 
 - `expanded-track` exits 1 because the page overflows at narrow widths.
-- `fixed-track` exits 0. The outer layout fits, the export button remains in view, and the table's scroller is keyboard reachable. The wide viewport shows the complete table without internal horizontal scrolling.
+- `fixed-track` exits 0. The outer layout fits and the export button remains in view. `Tab` moves focus into the scroller and repeated `ArrowRight` presses bring the entire far column header into view. The wide viewport shows the complete table without internal horizontal scrolling.

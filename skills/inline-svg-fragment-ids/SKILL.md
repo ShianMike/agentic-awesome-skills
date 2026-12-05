@@ -2,7 +2,7 @@
 name: inline-svg-fragment-ids
 description: "Fix repeated inline SVG instances that share clip paths, masks, or gradients. Verify per-instance IDs and rendered output when icons interfere."
 category: development
-risk: safe
+risk: critical
 source: self
 source_type: self
 date_added: "2026-12-05"
@@ -54,7 +54,7 @@ Two status badges clip a colored square to opposite halves. With the same clip I
 
 ## Safety and side effects
 
-The fixture renders synthetic geometric shapes in a temporary local browser profile and reads pixels from an in-memory screenshot. It requires no network, account, or production assets.
+The fixture renders synthetic geometric shapes in a temporary local browser profile and reads pixels from an in-memory screenshot. It requires no network, account, or production assets. A project repair changes the affected SVG definitions and their references together. Verify other consumers of shared definitions before editing.
 
 ## Sources and related skills
 

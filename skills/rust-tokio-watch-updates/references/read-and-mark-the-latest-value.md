@@ -2,7 +2,7 @@
 
 A receiver starts with `0`. The fixture publishes `1`, waits for `changed()`, then publishes `2` before the subscriber snapshots the value. This deliberately creates the ordering that can occur when a producer sends a new value between notification and read.
 
-The first loop sees `[2, 2]` because `borrow()` reads `2` while leaving it unseen. The corrected loop sees `[2]` because `borrow_and_update()` reads and marks `2` together. A separate case sends two values before closing and checks that the receiver can observe the final unseen value `4` before `changed()` returns an error.
+The first loop sees `[2, 2]` because `borrow()` reads `2` while leaving it unseen. The corrected loop sees `[2]` because `borrow_and_update()` reads and marks `2` together. A startup case publishes `7` before the initial snapshot to check the same behavior before any notification. A separate case checks that the receiver can observe the final unseen value `4` before `changed()` returns an error.
 
 Create a scratch directory with a `src` subdirectory. Save the two blocks as `Cargo.toml` and `src/main.rs`.
 
@@ -36,6 +36,17 @@ async fn observe(snapshot: impl Fn(&mut watch::Receiver<u32>) -> u32) -> Vec<u32
     observed
 }
 
+async fn observe_startup(snapshot: impl Fn(&mut watch::Receiver<u32>) -> u32) -> Vec<u32> {
+    let (sender, mut receiver) = watch::channel(0);
+    sender.send(7).unwrap();
+    let mut observed = vec![snapshot(&mut receiver)];
+    drop(sender);
+    while receiver.changed().await.is_ok() {
+        observed.push(*receiver.borrow_and_update());
+    }
+    observed
+}
+
 async fn final_snapshot() -> u32 {
     let (sender, mut receiver) = watch::channel(0);
     sender.send(3).unwrap();
@@ -52,12 +63,17 @@ fn main() -> std::io::Result<()> {
     let runtime = Builder::new_current_thread().build()?;
     let repeated = runtime.block_on(observe(|receiver| *receiver.borrow()));
     let marked = runtime.block_on(observe(|receiver| *receiver.borrow_and_update()));
+    let startup_repeated = runtime.block_on(observe_startup(|receiver| *receiver.borrow()));
+    let startup_marked = runtime.block_on(observe_startup(|receiver| *receiver.borrow_and_update()));
     let final_value = runtime.block_on(final_snapshot());
 
     assert_eq!(repeated, [2, 2]);
     assert_eq!(marked, [2]);
+    assert_eq!(startup_repeated, [7, 7]);
+    assert_eq!(startup_marked, [7]);
     assert_eq!(final_value, 4);
     println!("borrow={repeated:?} borrow_and_update={marked:?} final={final_value}");
+    println!("startup_borrow={startup_repeated:?} startup_borrow_and_update={startup_marked:?}");
     Ok(())
 }
 ```
@@ -69,4 +85,4 @@ cargo generate-lockfile --offline
 cargo run --locked --offline
 ```
 
-A successful run prints `borrow=[2, 2] borrow_and_update=[2] final=4` after assertions check initial state, the duplicate, the corrected snapshot, and the final value after closure.
+A successful run prints `borrow=[2, 2] borrow_and_update=[2] final=4` and `startup_borrow=[7, 7] startup_borrow_and_update=[7]`. Both the startup read and the loop read can leave a publication unseen when they use plain `borrow()`.

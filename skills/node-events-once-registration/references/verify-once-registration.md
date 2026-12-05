@@ -1,6 +1,6 @@
 # Verify the listener registration boundary
 
-A local producer announces startup and a snapshot in the same `process.nextTick()` callback. The harness records whether each event had a listener at the time of emission. Cancellation runs on the following event-loop turn so a missed snapshot cannot hang the test.
+A local producer announces startup and a snapshot in the same `process.nextTick()` callback. The harness records whether each event had a listener at the time of emission. The serial baseline and cancellation case abort on the following turn. Success and producer failure are checked without aborting, so cancellation cannot mask a listener leak.
 
 Save the JavaScript block as `verify-event-waits.mjs`. Run the four modes from a scratch directory with Node.js 24. They use only built-in modules.
 
@@ -51,14 +51,19 @@ await new Promise(resolve => {
       delivery.push(['started', emitter.emit('started', 'weather-briefing')]);
       delivery.push(['snapshot', emitter.emit('snapshot', 2, 'ok')]);
     }
-    setImmediate(() => {
-      controller.abort();
+    if (mode === 'serial' || mode === 'cancel') {
+      setImmediate(() => {
+        controller.abort();
+        resolve();
+      });
+    } else {
       resolve();
-    });
+    }
   });
 });
 
 const failure = await receiver;
+assert.equal(signal.aborted, mode === 'serial' || mode === 'cancel');
 const remaining = [
   emitter.listenerCount('started'),
   emitter.listenerCount('snapshot'),

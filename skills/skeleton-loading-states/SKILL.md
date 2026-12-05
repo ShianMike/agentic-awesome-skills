@@ -14,7 +14,7 @@ tags: [loading, skeleton, layout-shift, accessibility, motion, css, frontend]
 
 ## Overview
 
-Show skeleton placeholders that mirror the size and spacing of the incoming content, so the container's bounding box is identical before and after the data arrives and nothing moves. The skeleton carries the loading semantics (`aria-busy`, a `role="status"` announcement), its shimmer respects `prefers-reduced-motion`, and it is removed without leaving dead DOM. A runnable browser fixture measures the container geometry in both states and demonstrates a naive spinner baseline that visibly shifts the layout.
+Show skeleton placeholders that mirror the size and spacing of the incoming content so the container keeps its dimensions when the data arrives. Mark the container busy, provide a separate loading status, and respect `prefers-reduced-motion` for shimmer. A runnable browser fixture measures the container geometry in both states and demonstrates a spinner baseline that shifts the layout.
 
 ## When to Use
 
@@ -25,7 +25,7 @@ Show skeleton placeholders that mirror the size and spacing of the incoming cont
 ## Prerequisites
 
 - The shape of the loaded content (element sizes, margins, line heights) or the ability to fix heights on it; skeletons only prevent shift if both states share geometry.
-- A browser automation runner such as Playwright that can measure bounding boxes and emulate reduced motion. No network, accounts, or external services; fixtures are synthetic.
+- Playwright 1.45 or later with local Chromium to control the fixture clock, measure bounding boxes, and emulate reduced motion. No network, accounts, or external services; fixtures are synthetic.
 
 ## How It Works
 
@@ -36,20 +36,20 @@ Lay out the loaded content first and record the real geometry of each element (a
 ### 2. Implement the skeleton
 
 - Build one skeleton shape per loaded element with the same `width`, `height`, `border-radius`, and margins as the real content. Do not use generic bars for media or fixed content heights that differ from the loaded result.
-- Mark the container `aria-busy="true"` while loading and include a visually hidden `role="status"` element with text like "Loading profile". The shimmer is decoration only; it must not be the loading announcement.
+- Mark the container `aria-busy="true"` while loading. Mount an initially empty `role="status"` element outside the busy region and update it with text such as "Loading profile" after the live region is established. The shimmer is decorative.
 - Animate with a subtle opacity shimmer, and disable it under `@media (prefers-reduced-motion: reduce)` with `animation: none`. Avoid full-width layout-affecting transitions.
 - On arrival, replace the skeleton in one DOM update, remove `aria-busy`, and update or clear the status element. On failure, replace the skeleton with the error state in the same slot — never leave the skeleton shimmering forever.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It measures the container's bounding box during loading and after the swap (asserting zero height/width change), checks skeleton visibility and `aria-busy`, verifies the status announcement, and asserts the shimmer is disabled under emulated reduced motion. Report any assertion not measured and the engines actually tested.
+Run the reference fixture's Playwright script. It captures the loading box before advancing the clock to the loaded state, compares the two boxes' dimensions, and checks skeleton visibility and `aria-busy`. It verifies the status role, text, and placement on initial load and reload, and checks that reduced motion disables the shimmer. Report the engines and cases tested.
 
 ## Examples
 
 ```text
 User request: "Our profile card shows a spinner and then the whole page jumps when the data lands. Fix it."
-Inputs: the profile card markup; known content geometry; Playwright 1.x with a local Chromium.
-Expected result: container height and width are byte-identical between skeleton and loaded states; aria-busy and the status announcement are present during loading and removed after; shimmer stops under reduced motion; all fixture assertions pass.
+Inputs: the profile card markup, known content geometry, and Playwright 1.45 or later with local Chromium.
+Expected result: the card keeps its height and width. It is busy during loading and clears aria-busy on completion. The separate status updates, and reduced motion disables the shimmer.
 ```
 
 The runnable fixture, the spinner baseline, and the exact commands are in [verify-skeleton-loading.md](references/verify-skeleton-loading.md).

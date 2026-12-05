@@ -40,7 +40,7 @@ Run [the UTC round-trip fixture](references/verify-zoneinfo-round-trips.md). It 
 
 ## Limitations
 
-- The fixture uses `ZoneInfo` and pinned local time-zone data. It does not parse arbitrary date strings, define a gap adjustment policy, or implement a recurrence engine.
+- The fixture uses the local time-zone data selected by `ZoneInfo`. It reports the search path and installed `tzdata` version so the run can be compared with the service. It does not parse arbitrary date strings, define a gap adjustment policy, or implement a recurrence engine.
 - Time-zone rules can change. Verify against the same time-zone data as the service and retest before upgrading that data.
 
 ## Safety and side effects

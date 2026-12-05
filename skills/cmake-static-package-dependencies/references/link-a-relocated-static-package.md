@@ -100,9 +100,15 @@ foreach ($prefix in $broken, $fixed, $relocated) {
 Invoke-CMake -S producer -B b-producer -G $generator -A x64 -DREGISTER_SEED=OFF
 Invoke-CMake --build b-producer --config Release
 Invoke-CMake --install b-producer --config Release --prefix $broken
-cmake -S consumer -B b-consumer -G $generator -A x64 "-DFIXTURE_PREFIX=$broken" 2>&1 |
-    Tee-Object -FilePath 'broken-consumer.log'
-$brokenExit = $LASTEXITCODE
+$previousErrorAction = $ErrorActionPreference
+try {
+    $ErrorActionPreference = 'Continue'
+    cmake -S consumer -B b-consumer -G $generator -A x64 "-DFIXTURE_PREFIX=$broken" 2>&1 |
+        Tee-Object -FilePath 'broken-consumer.log'
+    $brokenExit = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $previousErrorAction
+}
 $diagnostic = Get-Content -LiteralPath 'broken-consumer.log' -Raw
 if ($brokenExit -ne 1 -or $diagnostic -notmatch 'imported targets are referenced, but are missing:\s+Seed::Core') {
     throw 'The baseline did not reproduce the missing imported dependency'

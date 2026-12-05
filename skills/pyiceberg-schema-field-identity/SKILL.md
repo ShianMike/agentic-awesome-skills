@@ -32,7 +32,12 @@ Resolve the table identifier, catalog, table format version, active schema ID, a
 
 ## 2. Apply the schema change through the catalog
 
-- In PyIceberg, use `table.update_schema().rename_column(old, new)` on the intended field under the appropriate catalog transaction. Treat stale commit errors as a reason to refresh and revalidate the schema before retrying.
+- In PyIceberg, commit the rename on the intended field. For a standalone schema change, use a committing context or call `commit()` on the builder. If the rename is part of a larger table transaction, commit through that transaction before reloading. Treat stale commit errors as a reason to refresh and revalidate the schema before retrying.
+
+  ```python
+  with table.update_schema() as update:
+      update.rename_column(old, new)
+  ```
 - Keep unrelated schema changes out of the commit. Verify nested field changes by full path and report any catalog compatibility restrictions.
 - Coordinate reader and writer version changes explicitly. For a compatibility window, use a versioned contract or an approved compatibility projection, and verify each supported engine independently.
 

@@ -36,20 +36,20 @@ Record the source image's intrinsic dimensions, the subject's center and radius 
 
 ### 2. Position the crop window
 
-- With `object-position: X% Y%`, the visible source region starts at `(sourceVisible - box) * X`-proportional offset; the subject stays in frame when its rendered position falls inside the box with margin for its radius. Pick the smallest per-breakpoint percentage that keeps the full subject visible; recompute at each breakpoint where the box's aspect ratio changes.
+- For each axis, the crop offset in rendered pixels is `(renderedSize - boxSize) * positionFraction`, where `positionFraction` is the corresponding `object-position` percentage divided by 100. Pick positions that keep the full subject visible and recompute when the box's aspect ratio changes.
 - Write the chosen positions in the CSS (media query per breakpoint), and keep `object-fit: cover` on the image with the box dimensions set on the container.
 - Sanity-check the numbers: at each breakpoint, `subjectCenter * scale - offset` must sit within the box by at least the subject's rendered radius, or the subject is clipped.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. At 375px and 1280px it captures the hero element, loads the screenshot back into a canvas, and counts the subject-colored pixels in the rendered frame, requiring a visible subject at both widths and no horizontal overflow. Report the breakpoints actually measured and any assertion not run.
+Run the reference fixture's Playwright script. At 375px and 1280px it counts the subject-colored pixels in each screenshot and checks that the marker has the expected coverage and is clear of the frame edges. It checks for horizontal document overflow at 375px. Report the breakpoints and assertions actually measured.
 
 ## Examples
 
 ```text
 User request: "On phones our team hero crops everyone out of the frame — just pavement shows."
 Inputs: source image 1200x600 with the subject's center at x=100, r=60; hero box 375x300 mobile, 1280x400 desktop; Playwright 1.x with a local Chromium.
-Expected result: the subject's pixels are present in the rendered frame at both widths (center crop shows none at 375px); no horizontal overflow; all fixture assertions pass.
+Expected result: the full marker fits at both widths (center crop shows none at 375px); no horizontal overflow at 375px; all fixture assertions pass.
 ```
 
 The runnable fixture, the center-crop baseline, and the exact commands are in [verify-image-cropping.md](references/verify-image-cropping.md).

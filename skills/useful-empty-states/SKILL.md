@@ -14,7 +14,7 @@ tags: [empty-states, ux, onboarding, accessibility, forms, frontend]
 
 ## Overview
 
-Replace blank panels and bare "No items." strings with an empty state that tells the user what the place is for and what to do next: a heading that names the state, one sentence of explanation, one primary action that actually works from the keyboard, mounted in the same slot as the loaded content and announced politely. A runnable browser fixture measures the wiring — heading, explanation, action reachability, keyboard operation, live announcement, and the transition out of the empty state — and demonstrates a bare-text baseline that leaves the user stuck.
+Replace blank panels and bare "No items." strings with an empty state that tells the user what the place is for and what to do next. In the same slot as the loaded content, show a heading that names the state, one sentence of explanation, and one primary action that works from the keyboard. A runnable browser fixture checks the visible content, named region, keyboard action, focus handoff, and polite status update after the transition.
 
 ## When to Use
 
@@ -36,20 +36,20 @@ Identify why the region is empty (first use, no search results, no permission) �
 ### 2. Implement the empty state
 
 - Mount it in the same container slot as the loaded content: a heading naming the situation, one sentence of explanation, and one primary action. Distinguish causes: first use gets "Create X", no results gets "Clear filters" or a revised query hint — not the same text for both.
-- Label the region and make the change announce politely with `aria-live="polite"` on the container, so arriving at (or leaving) the empty state is heard without stealing focus.
-- The action must be a real `<button>` or link: focusable, operable with Enter/Space, and it must actually transition the region out of the empty state (create the first item, clear the filter). Verify it does, not just that it exists.
+- Name the region from a visible heading that stays in both states, using `aria-labelledby`. On initial load, expose the empty state through ordinary reading and navigation. For later updates, include an initially empty `aria-live="polite"` status element in the markup and add concise status text when the state changes.
+- Use a native `<button>` for an in-place action or a link for navigation. Verify keyboard activation actually transitions the region out of the empty state (create the first item, clear the filter). If the focused action disappears, move focus to a meaningful element in the new state.
 - Never fake progress: if the action is unavailable (no permission), say so instead of showing a dead button.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It measures: the heading and explanation exist with content, the region announces politely, the action is the first keyboard-reachable control in the region, Enter on the focused action transitions to the loaded state, and the empty state has visible geometry without overflow. Report any assertion not measured.
+Run the reference fixture's Playwright script. It checks the region name, visible heading and explanation, and the empty state's geometry and horizontal overflow. Tab reaches the action, then Enter reveals the loaded content, moves focus to the first item, and updates the existing polite live region. The script checks the status markup and text change. Report the checks actually measured.
 
 ## Examples
 
 ```text
 User request: "New accounts open the Spaces page and it's just white. Users think it's broken."
 Inputs: the spaces list container; 'create space' action; Playwright 1.x with a local Chromium.
-Expected result: the empty state shows a heading, one sentence, and a working Create action; Enter on the focused action reveals the first item and hides the empty state; all fixture assertions pass.
+Expected result: the empty state shows a heading, one sentence, and a working Create action. Enter on the focused action reveals and focuses the first item and hides the empty state.
 ```
 
 The runnable fixture, the bare-text baseline, and the exact commands are in [verify-empty-states.md](references/verify-empty-states.md).
@@ -68,5 +68,6 @@ The workflow edits project frontend code (state change: `risk: critical`) only w
 ## Sources and related skills
 
 - NN/g: [Empty State Design](https://www.nngroup.com/articles/empty-state/) guidance
-- MDN: [`aria-live`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Attributes/aria-live), [`<button>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button)
+- MDN: [ARIA live regions](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions), [Region landmarks](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/region_role), [`<button>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button)
+- WAI-ARIA Authoring Practices Guide: [Developing a keyboard interface](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#kbd_focus_discernible_predictable)
 - Related skills: `ux-copy`, `better-writing`, `react-ui-patterns`, `skeleton-loading-states`, `onboarding-cro`

@@ -24,7 +24,7 @@ Verify both the formula and the stored result in an XLSX export. A cell can cont
 
 ## Prerequisites
 
-Identify the workbook-producing library, the consumer and whether it recalculates, and representative cells with expected results from the final inputs. The fixture uses Python with XlsxWriter and openpyxl.
+Identify the workbook-producing library, the consumer and whether it recalculates, and representative cells with expected results from the final inputs. The fixture uses Python 3.10 or later with XlsxWriter and openpyxl.
 
 ## How It Works
 

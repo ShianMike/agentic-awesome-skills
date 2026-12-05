@@ -28,8 +28,8 @@ tags: [rust, url, uri, parsing, testing]
 
 1. **Reproduce the lost prefix.** Use a multi-segment base and join a relative child. Assert the exact path and query. Without a trailing slash, the last component is treated as the resource name and is replaced during a relative join.
 2. **Normalize a confirmed directory base.** Parse the configuration as a `Url`, obtain its mutable path segments, and append an empty segment if the path lacks a trailing slash. Return an error for URLs without hierarchical path segments. Normalize once at the configuration boundary when appropriate.
-3. **Choose the matching path operation.** Pass a relative route to `join` when it should resolve under the directory. A leading slash starts at the origin root. For a raw path segment, use `path_segments_mut` and `push` so the segment is encoded as a value.
-4. **Check the whole URL.** Test both accepted directory spellings, a percent-encoded component, the intended query and fragment, and a rooted child if callers use one. Verify idempotence for normalization and keep the route's expected resolution in the regression test.
+3. **Choose the matching path operation.** Resolve a relative route with `join`. A leading slash starts at the origin root, and parent components can move outside a directory base. If the caller requires a contained URL, compare the resolved origin and check that the resolved path starts with the normalized, slash-terminated base path before using it. For a raw path segment, use `path_segments_mut` and `push` so the segment is encoded as a value.
+4. **Check the whole URL.** Test both accepted directory spellings, a percent-encoded component, the intended query and fragment, and a rooted child if callers use one. For a required prefix, include a relative route with a parent component. Verify idempotence for normalization and keep the route's expected resolution in the regression test.
 5. **Exercise the caller's URL builder.** Verify its final path and query before triggering any I/O. Preserve resource-style resolution where the configuration represents an existing resource.
 
 ## Example

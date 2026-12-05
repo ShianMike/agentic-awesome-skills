@@ -1,6 +1,6 @@
 # Verify a useful empty state in a real browser
 
-This reference contains a corrected fixture page, a bare-text baseline, and a Playwright script that measures the empty state's structure, reachability, announcement, and transition. Extract each fenced block, run the script twice, and require the baseline to fail and the corrected fixture to pass.
+This reference contains a corrected fixture page, a bare-text baseline, and a Playwright script that checks the empty state's structure, reachability, live-region text update, and transition. Extract each fenced block, run the script twice, and require the baseline to fail and the corrected fixture to pass.
 
 ## Corrected fixture page (passes)
 
@@ -23,29 +23,35 @@ Extract to `.tmp/empty-state.html`:
   #create-first { font: inherit; padding: 8px 14px; border: 1px solid #345; background: #345; color: #fff; border-radius: 6px; }
   #space-list { list-style: none; margin: 0; padding: 0; }
   #space-list li { padding: 8px; border-bottom: 1px solid #eee; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
-<h1>Team spaces</h1>
-<section id="list-region" aria-live="polite">
+<h1 id="spaces-title">Team spaces</h1>
+<section id="list-region" aria-labelledby="spaces-title">
   <div id="empty-state">
     <h2 id="empty-title">No spaces yet</h2>
     <p>Spaces hold your team's boards and documents.</p>
     <button type="button" id="create-first">Create your first space</button>
   </div>
   <ul id="space-list" hidden>
-    <li>Launch planning</li>
+    <li id="first-space" tabindex="-1">Launch planning</li>
   </ul>
+  <p id="space-status" class="visually-hidden" aria-live="polite"></p>
 </section>
 <script>
   document.getElementById('create-first').addEventListener('click', () => {
-    document.getElementById('empty-state').hidden = true;
     document.getElementById('space-list').hidden = false;
+    document.getElementById('first-space').focus();
+    document.getElementById('empty-state').hidden = true;
+    document.getElementById('space-status').textContent = 'One space created.';
   });
 </script>
 </body>
 </html>
 ```
+
+The page heading names the list region in both states. On first load, the visible heading and explanation are available through ordinary reading and navigation. The initially empty live region receives a status message after activation, while focus moves to the first revealed item. Playwright checks the markup, text change, and focus destination. Actual screen-reader output requires a separate test.
 
 ## Naive baseline page (fails)
 
@@ -73,7 +79,7 @@ Extract to `.tmp/empty-state-broken.html`:
 </html>
 ```
 
-The baseline renders three words and no way forward: no heading, no explanation, no action, and no announcement — the user cannot tell what the page is for or do anything about it.
+The baseline shows “No items.” and offers no heading for the empty state, explanation, or action.
 
 ## Verification script
 
@@ -95,26 +101,34 @@ async function main() {
     if (!ok) failures.push(name);
   };
 
-  // Structure: heading, explanation, polite announcement, visible geometry
-  const structure = await page.evaluate(() => {
-    const region = document.getElementById('list-region');
+  const namedRegion = page.getByRole('region', { name: 'Team spaces', exact: true });
+  const empty = page.locator('#empty-state');
+  const firstItem = page.locator('#space-list li').first();
+  const status = await page.$('#space-status');
+
+  // Structure: heading, explanation, mounted status and geometry
+  const structure = await page.evaluate((status) => {
     const empty = document.getElementById('empty-state');
     const heading = empty ? empty.querySelector('h2') : null;
     const paragraph = empty ? empty.querySelector('p') : null;
-    const button = empty ? empty.querySelector('button') : null;
     const box = empty ? empty.getBoundingClientRect() : null;
     return {
       headingText: heading ? heading.textContent.trim() : '',
       paragraphText: paragraph ? paragraph.textContent.trim() : '',
-      hasButton: button !== null,
-      live: region ? region.getAttribute('aria-live') : null,
+      live: status?.getAttribute('aria-live'),
+      statusText: status?.textContent.trim(),
       boxWidth: box ? box.width : 0,
       boxHeight: box ? box.height : 0,
     };
-  });
-  expect('empty state has a heading with content', structure.headingText, structure.headingText.length > 0);
-  expect('empty state has a one-sentence explanation', structure.paragraphText, structure.paragraphText.length > 0);
-  expect('region announces changes politely (aria-live="polite")', structure.live, structure.live === 'polite');
+  }, status);
+  const regionCount = await namedRegion.count();
+  expect('empty state is in the named Team spaces region', regionCount, regionCount === 1);
+  expect('empty state shows a heading with content', structure.headingText,
+    structure.headingText.length > 0 && await empty.locator('h2').isVisible());
+  expect('empty state shows an explanation with content', structure.paragraphText,
+    structure.paragraphText.length > 0 && await empty.locator('p').isVisible());
+  expect('an initially empty polite live region is mounted', structure,
+    structure.live === 'polite' && structure.statusText === '');
   expect('empty state has visible geometry', [structure.boxWidth, structure.boxHeight],
     structure.boxWidth > 0 && structure.boxHeight > 0);
 
@@ -129,16 +143,17 @@ async function main() {
   expect('the empty-state action is the first keyboard-reachable control', focused,
     focused === 'create-first');
   await page.keyboard.press('Enter');
-  const after = await page.evaluate(() => {
-    const list = document.getElementById('space-list');
-    return {
-      emptyHidden: document.getElementById('empty-state').hidden,
-      listVisible: list ? !list.hidden : false,
-      itemCount: list ? list.querySelectorAll('li').length : 0,
-    };
-  });
-  expect('Enter on the action loads the first item and hides the empty state', after,
-    after.emptyHidden === true && after.listVisible === true && after.itemCount >= 1);
+  const after = await page.evaluate((status) => ({
+    firstItemFocused: document.querySelector('#space-list li') === document.activeElement,
+    statusUpdated: status?.isConnected && status.getAttribute('aria-live') === 'polite' &&
+      status.textContent.trim() === 'One space created.',
+  }), status);
+  const stateChanged = await firstItem.isVisible() && !(await empty.isVisible());
+  expect('Enter on the action reveals the first item and hides the empty state', stateChanged, stateChanged);
+  expect('focus moves to the first loaded item', after.firstItemFocused, after.firstItemFocused);
+  expect('the existing polite live region receives the new status', after.statusUpdated, after.statusUpdated);
+  const loadedRegionCount = await namedRegion.count();
+  expect('loaded state remains in the named Team spaces region', loadedRegionCount, loadedRegionCount === 1);
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

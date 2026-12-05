@@ -1,6 +1,6 @@
 # Verify hover-revealed actions work for keyboard and touch
 
-This reference contains a corrected fixture page, a hover-only baseline, and a Playwright script that measures the actions' visibility under keyboard focus, mouse hover, and emulated `(hover: none)`. Extract each fenced block, run the script twice, and require the baseline to fail and the corrected fixture to pass.
+This reference contains a corrected fixture page, a hover-only baseline, and a Playwright script that checks visibility and activation under keyboard focus, mouse hover, and emulated touch-only and hybrid input. Extract each fenced block, run the script twice, and require the baseline to fail and the corrected fixture to pass.
 
 ## Corrected fixture page (passes)
 
@@ -21,7 +21,7 @@ Extract to `.tmp/hover-actions.html`:
   .actions { opacity: 0; display: flex; gap: 8px; }
   .actions a { color: #345; outline-offset: 2px; }
   li.row:hover .actions, li.row:focus-within .actions { opacity: 1; }
-  @media (hover: none) {
+  @media (hover: none), (any-pointer: coarse) {
     .actions { opacity: 1; }
   }
 </style>
@@ -89,7 +89,7 @@ Extract to `.tmp/hover-actions-broken.html`:
 </html>
 ```
 
-The baseline reveals the actions on `:hover` alone: the links stay in the tab order while invisible, and touch devices never trigger the reveal.
+The baseline reveals the actions on `:hover` alone. The links stay in the tab order while invisible, and a touch user has no visible target before tapping.
 
 ## Verification script
 
@@ -97,57 +97,97 @@ Extract to `.tmp/verify_hover_actions.js` and run with a locally installed Playw
 
 ```javascript
 const { chromium } = require('playwright');
-const path = require('path');
+const { pathToFileURL } = require('node:url');
 
-async function opacityOf(page, id) {
-  return page.evaluate((actionsId) =>
-    parseFloat(getComputedStyle(document.getElementById(actionsId)).opacity), id);
+function actionsState(page, id) {
+  return page.evaluate((actionsId) => {
+    const actions = document.getElementById(actionsId);
+    const style = getComputedStyle(actions);
+    return {
+      visible: style.visibility === 'visible' && parseFloat(style.opacity) >= 0.9,
+      opacity: style.opacity,
+      hovered: actions.closest('.row').matches(':hover'),
+      canHover: matchMedia('(hover: hover)').matches,
+      cannotHover: matchMedia('(hover: none)').matches,
+      hasCoarsePointer: matchMedia('(any-pointer: coarse)').matches,
+    };
+  }, id);
 }
 
 async function main() {
   const fixture = process.argv[2];
   if (!fixture) throw new Error('usage: node verify_hover_actions.js <fixture.html>');
+  const url = pathToFileURL(fixture).href;
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto('file://' + path.resolve(fixture));
+  await page.goto(url);
   const failures = [];
   const expect = (name, actual, ok) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' ' + JSON.stringify(actual)}`);
     if (!ok) failures.push(name);
   };
 
   // Keyboard: Tab into the row's first action; it must be visible while focused
   await page.keyboard.press('Tab');
-  const focused = await page.evaluate(() => {
+  const focus = await page.evaluate(() => {
     const el = document.activeElement;
-    return el ? (el.textContent.trim() || el.tagName) : 'none';
+    const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(el);
+    const pixel = document.createElement('canvas').getContext('2d');
+    pixel.fillStyle = outlineColor;
+    pixel.fillRect(0, 0, 1, 1);
+    return {
+      onRename: el === document.querySelector('#actions-1 a[href="#rename"]'),
+      outlineStyle, outlineWidth, outlineColor,
+      outlineAlpha: pixel.getImageData(0, 0, 1, 1).data[3],
+    };
   });
-  const keyboardOpacity = await opacityOf(page, 'actions-1');
-  const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
-  expect('keyboard: Tab reaches the row action', focused, focused === 'Rename');
-  expect(`keyboard: focused action is visible (opacity ${keyboardOpacity})`, keyboardOpacity,
-    keyboardOpacity >= 0.9);
-  expect('keyboard: focused action keeps a visible outline', outline, outline !== 'none');
+  const keyboard = await actionsState(page, 'actions-1');
+  expect('keyboard: Tab reaches the row action', focus, focus.onRename);
+  expect('keyboard: focus reveals the action without hover', keyboard, keyboard.visible && !keyboard.hovered);
+  expect('keyboard: focused action has a nonzero, nontransparent outline', focus,
+    focus.onRename && focus.outlineStyle !== 'none' && parseFloat(focus.outlineWidth) > 0 && focus.outlineAlpha > 0);
 
   // Mouse: hover reveals the second row's actions
   await page.locator('#row-2').hover();
-  const hoverOpacity = await opacityOf(page, 'actions-2');
-  expect(`mouse: hover reveals the actions (opacity ${hoverOpacity})`, hoverOpacity,
-    hoverOpacity >= 0.9);
+  const mouse = await actionsState(page, 'actions-2');
+  expect('mouse: hover reveals the actions', mouse, mouse.canHover && mouse.hovered && mouse.visible);
 
-  // Touch: in a touch-enabled context (hover: none) the actions are visible with no pointer
+  // Touch-only: check visibility before tapping.
   const touchContext = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
   const touchPage = await touchContext.newPage();
-  await touchPage.goto('file://' + path.resolve(fixture));
-  const touchInfo = await touchPage.evaluate(() => ({
-    opacity: parseFloat(getComputedStyle(document.getElementById('actions-1')).opacity),
-    hoverCapable: window.matchMedia('(hover: hover)').matches,
-  }));
-  expect(`touch: actions visible in a (hover: none) context with no hover (opacity ${touchInfo.opacity})`,
-    touchInfo, touchInfo.hoverCapable === false && touchInfo.opacity >= 0.9);
+  await touchPage.goto(url);
+  const touch = await actionsState(touchPage, 'actions-1');
+  expect('touch-only: actions are visible before a tap', touch, touch.cannotHover && !touch.hovered && touch.visible);
+  await touchPage.locator('#actions-1 a[href="#rename"]').tap();
+  const touchHash = await touchPage.evaluate(() => location.hash);
+  expect('touch-only: a tap activates Rename', touchHash, touchHash === '#rename');
   await touchContext.close();
-
   await browser.close();
+
+  // Chromium-only: a fine primary pointer with hover, plus a coarse pointer.
+  const hybridBrowser = await chromium.launch({
+    args: ['--blink-settings=availablePointerTypes=6,primaryPointerType=4,availableHoverTypes=3,primaryHoverType=2'],
+  });
+  const hybridPage = await hybridBrowser.newPage();
+  await hybridPage.goto(url);
+  const hybrid = await actionsState(hybridPage, 'actions-1');
+  expect('hybrid: actions are visible with a hover-capable primary pointer and a coarse pointer',
+    hybrid, hybrid.canHover && !hybrid.cannotHover && hybrid.hasCoarsePointer && !hybrid.hovered && hybrid.visible);
+  const rename = hybridPage.locator('#actions-1 a[href="#rename"]');
+  await rename.evaluate((link) => {
+    link.addEventListener('pointerdown', (event) => { link.dataset.pointerType = event.pointerType; }, { once: true });
+  });
+  const box = await rename.boundingBox();
+  const session = await hybridPage.context().newCDPSession(hybridPage);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const pointerType = await rename.getAttribute('data-pointer-type');
+  const hybridHash = await hybridPage.evaluate(() => location.hash);
+  expect('hybrid: a touch input activates Rename', { pointerType, hybridHash },
+    pointerType === 'touch' && hybridHash === '#rename');
+  await hybridBrowser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);
   process.exit(failures.length === 0 ? 0 : 1);
 }
@@ -164,4 +204,4 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_hover_actions.js .tm
 NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_hover_actions.js .tmp/hover-actions.html          # corrected: expect exit 0
 ```
 
-The baseline must fail the keyboard-visibility and touch-visibility assertions (hover alone passes); the corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
+The baseline must fail the keyboard, touch-only, and hybrid reveal assertions. Mouse hover still works. The hybrid check requires Chromium to report both `(hover: hover)` and `(any-pointer: coarse)`. Record the hybrid case as unverified if the browser cannot reproduce that combination. The corrected page must pass every supported check.

@@ -14,7 +14,7 @@ tags: [responsive, tables, css, mobile, accessibility, layout, frontend]
 
 ## Overview
 
-Turn a wide HTML data table into a stack of labeled cards below a breakpoint, without a second copy of the markup: each cell displays its column header from a `data-label` attribute via `::before`, the real `<thead>` stays in the accessibility tree but leaves the visual flow, and nothing overflows the viewport. Above the breakpoint the table renders as a normal aligned grid. A runnable browser fixture measures both layouts: no horizontal overflow and per-cell labels at 375px; column alignment and no labels at 1280px. A naive wide-table baseline that merely overflows the page demonstrates the failure.
+Turn a wide HTML data table into a stack of labeled cards below a breakpoint using one copy of the markup. Each cell displays its column header from a `data-label` attribute via `::before`, and the real `<thead>` remains in the DOM with its content visually clipped. Above the breakpoint the table renders as a normal aligned grid. A runnable browser fixture measures both layouts: per-cell labels and no horizontal overflow with a long value at 375px, plus column alignment and no mobile labels at 1280px. A naive wide-table baseline demonstrates the page overflow.
 
 ## When to Use
 
@@ -36,13 +36,14 @@ Read the table: one header row, the header texts, and the cell structure. Confir
 ### 2. Implement the responsive layout
 
 - Add `data-label="<header text>"` to each cell, or emit it from the template/loop that renders them, so labels and headers cannot drift apart.
-- Below the breakpoint: `table, thead, tbody, tr, td { display: block }`, visually hide `thead` with the absolute 1px clip pattern (do not `display: none` it — keep the header semantics), give each row card styling, and label cells with `td::before { content: attr(data-label) }` laid out with flex `space-between` so label and value read on one line.
+- Below the breakpoint, use `table, thead, tbody, tr, td { display: block }`, visually hide `thead` with the absolute 1px clip pattern, and give each row card styling. Use `td::before { content: attr(data-label) }` and flex `space-between` to position each label beside its value.
+- Wrap the value in a child element so it can be styled as a flex item. Set `min-width: 0` and `overflow-wrap: anywhere` on both that element and `td::before` so long values and labels can wrap within the cell. Verify with a long unbroken value.
 - Above the breakpoint: normal `display: table` layout, `::before` content suppressed (`content: none`), and cell text left alone. Scope all mobile rules inside the `max-width` media query so a wide viewport is untouched.
 - Do not rely on a wrapping `overflow-x: auto` as the only mobile strategy: it keeps rows wider than the viewport and hides columns behind a swipe nobody discovers.
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. At 375px it measures that the page has no horizontal overflow, that every cell shows its `data-label` via the rendered `::before`, that rows stack vertically inside the viewport, and that header semantics survive (hidden `thead` still in the DOM, cells carry labels). At 1280px it measures that the table displays as a table, that each header cell aligns with its data column, and that no mobile labels leak. Report any assertion not measured and the engines actually tested.
+Run the reference fixture's Playwright script. At 375px it checks that the rows stack within the viewport, the long value wraps inside its cell, and the page has no horizontal overflow. It compares the rendered `::before` label in every row with its corresponding header in the visually clipped `thead`. At 1280px it checks that the table and aligned headers are visible and the mobile labels are suppressed. Report the engines and assertions actually tested.
 
 ## Examples
 

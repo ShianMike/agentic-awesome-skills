@@ -32,7 +32,8 @@ Extract to `.tmp/error-summary.html`:
 </div>
 <form id="signup" novalidate>
   <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username">
+  <input id="email" name="email" type="email" autocomplete="username" aria-describedby="email-hint">
+  <p id="email-hint">Use an address you can access.</p>
   <label for="password">Password</label>
   <input id="password" name="password" type="password" autocomplete="new-password">
   <button type="submit">Create account</button>
@@ -48,21 +49,32 @@ Extract to `.tmp/error-summary.html`:
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const failures = rules.filter((rule) => !rule.test(form.elements[rule.field].value));
     list.textContent = '';
-    if (failures.length === 0) {
-      summary.hidden = true;
-      rules.forEach((rule) => {
-        const input = form.elements[rule.field];
-        input.removeAttribute('aria-invalid');
-        const inline = document.getElementById(rule.field + '-error');
-        if (inline) inline.remove();
-        input.removeAttribute('aria-describedby');
-      });
-      return;
-    }
-    failures.forEach((rule) => {
+    for (const rule of rules) {
       const input = form.elements[rule.field];
+      const errorId = rule.field + '-error';
+      const invalid = !rule.test(input.value);
+      const descriptionIds = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+      if (invalid) descriptionIds.add(errorId);
+      else descriptionIds.delete(errorId);
+      if (descriptionIds.size > 0) input.setAttribute('aria-describedby', [...descriptionIds].join(' '));
+      else input.removeAttribute('aria-describedby');
+
+      let inline = document.getElementById(errorId);
+      if (!invalid) {
+        input.removeAttribute('aria-invalid');
+        inline?.remove();
+        continue;
+      }
+      input.setAttribute('aria-invalid', 'true');
+      if (!inline) {
+        inline = document.createElement('p');
+        inline.id = errorId;
+        inline.className = 'field-error';
+        input.insertAdjacentElement('afterend', inline);
+      }
+      inline.textContent = rule.message;
+
       const li = document.createElement('li');
       const link = document.createElement('a');
       link.href = '#' + rule.field;
@@ -73,19 +85,9 @@ Extract to `.tmp/error-summary.html`:
       });
       li.appendChild(link);
       list.appendChild(li);
-      input.setAttribute('aria-invalid', 'true');
-      let inline = document.getElementById(rule.field + '-error');
-      if (!inline) {
-        inline = document.createElement('p');
-        inline.id = rule.field + '-error';
-        inline.className = 'field-error';
-        input.insertAdjacentElement('afterend', inline);
-      }
-      inline.textContent = rule.message;
-      input.setAttribute('aria-describedby', rule.field + '-error');
-    });
-    summary.hidden = false;
-    summary.focus();
+    }
+    summary.hidden = list.childElementCount === 0;
+    if (!summary.hidden) summary.focus();
   });
 </script>
 </body>
@@ -115,7 +117,8 @@ Extract to `.tmp/error-summary-broken.html`:
 <form id="signup" novalidate>
   <p id="generic-error" hidden>Invalid form.</p>
   <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username">
+  <input id="email" name="email" type="email" autocomplete="username" aria-describedby="email-hint">
+  <p id="email-hint">Use an address you can access.</p>
   <label for="password">Password</label>
   <input id="password" name="password" type="password" autocomplete="new-password">
   <button type="submit">Create account</button>
@@ -138,81 +141,104 @@ Extract to `.tmp/verify_error_summary.js` and run with a locally installed Playw
 
 ```javascript
 const { chromium } = require('playwright');
-const path = require('path');
+const { pathToFileURL } = require('node:url');
+
+async function submit(page) {
+  await page.locator('button[type="submit"]').focus();
+  await page.keyboard.press('Enter');
+}
+
+function fieldState(page, id) {
+  return page.evaluate((fieldId) => {
+    const input = document.getElementById(fieldId);
+    const inline = document.getElementById(fieldId + '-error');
+    return {
+      invalid: input.getAttribute('aria-invalid'),
+      descriptions: (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean),
+      inlineExists: inline !== null,
+      inlineText: inline?.getClientRects().length ? inline.textContent.trim() : '',
+      value: input.value,
+    };
+  }, id);
+}
 
 async function main() {
   const fixture = process.argv[2];
   if (!fixture) throw new Error('usage: node verify_error_summary.js <fixture.html>');
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto('file://' + path.resolve(fixture));
+  await page.goto(pathToFileURL(fixture).href);
   const failures = [];
   const expect = (name, actual, ok) => {
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' ' + JSON.stringify(actual)}`);
     if (!ok) failures.push(name);
   };
 
-  // Fill one valid and one invalid value, then submit with the keyboard
+  // Both fields fail the first keyboard submit.
   await page.fill('#email', 'not-an-email');
   await page.fill('#password', 'short');
-  await page.focus('button[type="submit"]');
-  await page.keyboard.press('Enter');
+  await submit(page);
 
+  const summary = page.locator('#error-summary');
+  const links = summary.locator('a');
   const afterSubmit = await page.evaluate(() => {
     const summary = document.getElementById('error-summary');
-    const email = document.getElementById('email');
     return {
-      summaryExists: summary !== null,
-      summaryVisible: summary ? !summary.hidden : false,
-      summaryFocused: summary ? document.activeElement === summary : false,
-      linkCount: summary ? summary.querySelectorAll('a').length : 0,
-      emailMarked: email.getAttribute('aria-invalid') === 'true',
-      describedBy: email.getAttribute('aria-describedby'),
-      inlineText: document.getElementById('email-error') ? document.getElementById('email-error').textContent.trim() : '',
+      visible: Boolean(summary?.getClientRects().length),
+      focused: document.activeElement === summary,
     };
   });
-  expect('failed submit shows an error summary', afterSubmit.summaryExists && afterSubmit.summaryVisible,
-    afterSubmit.summaryExists && afterSubmit.summaryVisible);
-  expect('focus moves to the summary after the failed submit', afterSubmit.summaryFocused,
-    afterSubmit.summaryFocused);
-  expect('summary lists one link per failed field (2)', afterSubmit.linkCount, afterSubmit.linkCount === 2);
-  expect('failed fields are marked aria-invalid="true"', afterSubmit.emailMarked, afterSubmit.emailMarked);
-  expect('inline error is wired with aria-describedby', afterSubmit.describedBy,
-    afterSubmit.describedBy === 'email-error' && afterSubmit.inlineText.length > 0);
+  expect('failed submit shows an error summary', afterSubmit, afterSubmit.visible);
+  expect('focus moves to the summary after the failed submit', afterSubmit, afterSubmit.focused);
+  const linkCount = await links.count();
+  expect('summary lists two links', linkCount, linkCount === 2);
 
-  // Typed values survive the failed submit
-  const kept = await page.evaluate(() => ({
-    email: document.getElementById('email').value,
-    password: document.getElementById('password').value,
-  }));
-  expect('typed values survive the failed submit', kept,
-    kept.email === 'not-an-email' && kept.password === 'short');
-
-  // Activating the summary link moves focus to the field (skipped defensively when no summary link exists)
-  const firstLink = await page.$('#error-summary a');
-  if (firstLink === null) {
-    expect('summary link activation focuses the failing field', 'no-summary-link', false);
-  } else {
-    await firstLink.focus();
+  for (const [field, value] of Object.entries({ email: 'not-an-email', password: 'short' })) {
+    const state = await fieldState(page, field);
+    expect(`${field}: typed value survives the failed submit`, state.value, state.value === value);
+    expect(`${field}: aria-invalid and a visible inline error are wired`, state,
+      state.invalid === 'true' && state.descriptions.includes(field + '-error') && state.inlineText.length > 0);
+    if (field === 'email') {
+      expect('email: the original hint remains linked during validation', state.descriptions,
+        state.descriptions.includes('email-hint'));
+    }
+    const link = summary.locator(`a[href="#${field}"]`);
+    const count = await link.count();
+    expect(`${field}: summary links to the field exactly once`, count, count === 1);
+    if (count !== 1) continue;
+    const linkText = (await link.textContent()).trim();
+    expect(`${field}: link text matches the inline error`, linkText, linkText !== '' && linkText === state.inlineText);
+    await link.focus();
     await page.keyboard.press('Enter');
-    const focusAfterLink = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
-    expect('summary link activation focuses the failing field', focusAfterLink, focusAfterLink === 'email');
+    const focused = await page.evaluate((id) => document.activeElement === document.getElementById(id), field);
+    expect(`${field}: Enter on its link focuses the field`, focused, focused);
   }
 
-  // Fixing both fields clears the summary on the next submit
+  // Fix email only. Its hint stays linked while the password error remains.
   await page.fill('#email', 'name@example.com');
+  await submit(page);
+  const remainingLinks = await links.evaluateAll((items) => items.map((link) => link.getAttribute('href')));
+  expect('partial correction leaves a visible summary with only the password link', remainingLinks,
+    await summary.isVisible() && remainingLinks.length === 1 && remainingLinks[0] === '#password');
+  const email = await fieldState(page, 'email');
+  expect('partial correction clears the email error and preserves the hint', email,
+    email.invalid === null && !email.inlineExists &&
+    email.descriptions.length === 1 && email.descriptions[0] === 'email-hint');
+  const password = await fieldState(page, 'password');
+  expect('partial correction keeps the password error and typed value', password,
+    password.invalid === 'true' && password.descriptions.includes('password-error') &&
+    password.inlineText.length > 0 && password.value === 'short');
+
   await page.fill('#password', 'longenough8');
-  await page.focus('button[type="submit"]');
-  await page.keyboard.press('Enter');
-  const cleared = await page.evaluate(() => {
-    const summary = document.getElementById('error-summary');
-    return {
-      summaryHidden: summary ? summary.hidden : false,
-      emailClean: document.getElementById('email').getAttribute('aria-invalid') === null,
-    };
-  });
-  expect('corrected submit clears the summary and field marks', cleared,
-    cleared.summaryHidden === true && cleared.emailClean === true);
+  await submit(page);
+  const cleared = await page.evaluate(() => document.getElementById('error-summary')?.hidden === true);
+  expect('fully corrected submit hides the summary', cleared, cleared);
+  const finalEmail = await fieldState(page, 'email');
+  const finalPassword = await fieldState(page, 'password');
+  expect('fully corrected submit keeps the email hint and clears the password error', { finalEmail, finalPassword },
+    finalEmail.invalid === null && !finalEmail.inlineExists &&
+    finalEmail.descriptions.length === 1 && finalEmail.descriptions[0] === 'email-hint' &&
+    finalPassword.invalid === null && !finalPassword.inlineExists && finalPassword.descriptions.length === 0);
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

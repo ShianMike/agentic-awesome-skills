@@ -41,7 +41,7 @@ List every placement and its available width range (deduct the region's padding)
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script at a single wide viewport. It measures the main-column card as horizontal (thumbnail beside the text) and the same card in the sidebar as stacked (text below the thumbnail), and that neither region overflows. A viewport-media-query implementation fails the sidebar assertion at that width by design. Report the placements actually measured.
+Run the reference fixture's Playwright script at a single wide viewport. It checks that the main-column card is horizontal (thumbnail beside the text), the sidebar card is stacked (text below the thumbnail), and both cards fit horizontally within their own regions. It also checks the document for horizontal overflow. A viewport-media-query implementation fails the sidebar assertion at that width by design. Report the placements actually measured.
 
 ## Examples
 

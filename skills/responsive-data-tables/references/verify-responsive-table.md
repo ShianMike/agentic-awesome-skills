@@ -27,6 +27,7 @@ Extract to `.tmp/responsive-table.html`:
     td { border: none; border-top: 1px solid #eee; display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; }
     td:first-child { border-top: none; }
     td::before { content: attr(data-label); font-weight: bold; }
+    td::before, .cell-value { min-width: 0; overflow-wrap: anywhere; }
   }
 </style>
 </head>
@@ -38,22 +39,22 @@ Extract to `.tmp/responsive-table.html`:
   </thead>
   <tbody>
     <tr>
-      <td data-label="Name">Ada Marlowe</td>
-      <td data-label="Role">Product engineer</td>
-      <td data-label="Region">EMEA</td>
-      <td data-label="Status">Active</td>
+      <td data-label="Name"><span class="cell-value">Ada Marlowe</span></td>
+      <td data-label="Role"><span class="cell-value">Product engineer</span></td>
+      <td data-label="Region"><span class="cell-value">EMEA</span></td>
+      <td data-label="Status"><span class="cell-value">Active</span></td>
     </tr>
     <tr>
-      <td data-label="Name">Ken Osei</td>
-      <td data-label="Role">Support lead</td>
-      <td data-label="Region">AMER</td>
-      <td data-label="Status">On leave</td>
+      <td data-label="Name"><span class="cell-value">Ken Osei</span></td>
+      <td data-label="Role"><span class="cell-value">Support lead</span></td>
+      <td data-label="Region"><span class="cell-value">AMER</span></td>
+      <td data-label="Status"><span class="cell-value">On leave</span></td>
     </tr>
     <tr>
-      <td data-label="Name">Mei Tanaka</td>
-      <td data-label="Role">Designer</td>
-      <td data-label="Region">APAC</td>
-      <td data-label="Status">Active</td>
+      <td data-label="Name"><span class="cell-value" id="long-value">meiTanakaTeamRosterAccount000000000000000000000000000000000000003</span></td>
+      <td data-label="Role"><span class="cell-value">Designer</span></td>
+      <td data-label="Region"><span class="cell-value">APAC</span></td>
+      <td data-label="Status"><span class="cell-value">Active</span></td>
     </tr>
   </tbody>
 </table>
@@ -100,7 +101,7 @@ Extract to `.tmp/responsive-table-broken.html`:
       <td data-label="Status">On leave</td>
     </tr>
     <tr>
-      <td data-label="Name">Mei Tanaka</td>
+      <td data-label="Name"><span id="long-value">meiTanakaTeamRosterAccount000000000000000000000000000000000000003</span></td>
       <td data-label="Role">Designer</td>
       <td data-label="Region">APAC</td>
       <td data-label="Status">Active</td>
@@ -111,7 +112,7 @@ Extract to `.tmp/responsive-table-broken.html`:
 </html>
 ```
 
-The naive version keeps a 640px minimum width on every viewport: on a 375px phone the page itself scrolls sideways and no cell carries a visible label.
+Both fixtures include the same long unbroken account name. The corrected table lets the label and value flex items shrink and wrap at 375px. The naive version keeps a 640px minimum width and leaves values unwrapped, so the page scrolls sideways on a 375px phone and cells lack visible labels.
 
 ## Verification script
 
@@ -148,16 +149,31 @@ async function main() {
   expect('375px: thead stays in the DOM but out of the visual flow',
     [mobile.theadInDom, mobile.theadClipped], mobile.theadInDom === true && mobile.theadClipped === true);
 
-  const labels = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('#roster tbody tr:first-child td')).map((td) => ({
-      label: getComputedStyle(td, '::before').content,
-      text: td.textContent.trim(),
-    })));
-  expect('375px: every first-row cell shows its data-label', labels,
-    labels.length === 4 && labels.every((c) => c.label === '"Name"' || c.label === '"Role"' ||
-      c.label === '"Region"' || c.label === '"Status"') &&
-      labels[0].label === '"Name"' && labels[1].label === '"Role"' &&
-      labels[2].label === '"Region"' && labels[3].label === '"Status"');
+  const labelsMatch = await page.evaluate(() => {
+    const table = document.getElementById('roster');
+    const headers = Array.from(table.querySelectorAll('thead th'), (th) => JSON.stringify(th.textContent.trim()));
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    return headers.length > 0 && rows.length > 0 && rows.every((row) =>
+      row.cells.length === headers.length && Array.from(row.cells).every((cell, i) => {
+        const label = getComputedStyle(cell, '::before');
+        return label.content === headers[i] && label.display !== 'none' && label.visibility === 'visible';
+      }));
+  });
+  expect('375px: each cell in every row shows its corresponding column header', labelsMatch, labelsMatch);
+
+  const longValue = await page.evaluate(() => {
+    const value = document.getElementById('long-value');
+    const cell = value.closest('td').getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(value);
+    const lines = Array.from(range.getClientRects());
+    return {
+      lineCount: lines.length,
+      inside: lines.every((line) => line.left >= cell.left - 1 && line.right <= cell.right + 1),
+    };
+  });
+  expect(`375px: long unbroken value wraps inside its cell (${longValue.lineCount} lines)`, longValue,
+    longValue.lineCount > 1 && longValue.inside);
 
   const rows = await page.evaluate(() => {
     const rects = Array.from(document.querySelectorAll('#roster tbody tr')).map((tr) => tr.getBoundingClientRect());
@@ -179,14 +195,15 @@ async function main() {
     return {
       display: getComputedStyle(table).display,
       aligned,
-      leakedLabel: getComputedStyle(table.querySelector('tbody td'), '::before').content,
+      leakedLabel: Array.from(table.querySelectorAll('tbody td')).some((cell) =>
+        getComputedStyle(cell, '::before').content !== 'none'),
       headerVisible: table.querySelector('thead th').getBoundingClientRect().height > 0,
     };
   });
   expect('1280px: table renders as a table', desktop.display, desktop.display === 'table');
   expect('1280px: header cells align with data columns', desktop.aligned, desktop.aligned === true);
   expect('1280px: header row is visible', desktop.headerVisible, desktop.headerVisible === true);
-  expect('1280px: no mobile ::before label leaks', desktop.leakedLabel, desktop.leakedLabel === 'none');
+  expect('1280px: no mobile ::before label leaks', desktop.leakedLabel, !desktop.leakedLabel);
 
   await browser.close();
   console.log(failures.length === 0 ? 'ALL CHECKS PASSED' : `${failures.length} CHECK(S) FAILED`);

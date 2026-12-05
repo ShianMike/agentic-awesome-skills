@@ -175,24 +175,20 @@ async function main() {
     await p.locator('.nav-toggle').click();
     await p.locator('.nav-toggle').focus();
     await p.keyboard.press('Tab');
-    const active = await p.evaluate(() => {
-      const el = document.activeElement;
-      return el ? (el.id || el.className || el.tagName) : 'none';
-    });
-    const reachedHiddenLink = /nav-links|Products|Pricing|Docs/.test(active) ||
-      await p.evaluate(() => document.activeElement.closest('.nav-links') !== null);
-    expect('375px: Tab from collapsed toggle skips hidden nav links', active, !reachedHiddenLink);
+    const afterNavFocused = await p.locator('#after-nav').evaluate((link) => document.activeElement === link);
+    expect('375px: Tab from collapsed toggle reaches the link after nav', afterNavFocused, afterNavFocused);
   });
 
   // Desktop width: links always visible, toggle gone, links focusable
   await check(page, { width: 1280, height: 800 }, async (p) => {
     const buttonBox = await p.locator('.nav-toggle').boundingBox();
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
-    const linkBox = await p.locator('.nav-links a').first().boundingBox();
+    const firstLink = p.locator('.nav-links a').first();
+    const linkBox = await firstLink.boundingBox();
     expect('1280px: links are visible even while stored state is collapsed', linkBox, linkBox !== null);
-    await p.locator('.nav-links a').first().focus();
-    const focused = await p.evaluate(() => document.activeElement.className || document.activeElement.tagName);
-    expect('1280px: first nav link accepts focus', focused, focused !== '');
+    await firstLink.focus();
+    const focused = await firstLink.evaluate((link) => document.activeElement === link);
+    expect('1280px: first nav link accepts focus', focused, focused);
   });
 
   await browser.close();

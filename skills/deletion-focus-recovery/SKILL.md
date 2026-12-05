@@ -43,7 +43,7 @@ Identify the row's focusable element (its action button), the container, and wha
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. It presses Enter on row delete buttons and measures: after each deletion focus lands on the defined target (next, then previous when deleting the last row, then the heading once the list empties) rather than `<body>`; the count region updates politely; the focused target keeps a non-`none` outline. Report any case not exercised.
+Run the reference fixture's Playwright script. It presses Enter on row delete buttons and checks the exact focused target after each deletion (the next row's Delete, the previous row's Delete, then the heading). It also checks the new count and `role="status"` after each deletion and verifies that each focus target has a nonzero computed outline. Report any case the script leaves untested.
 
 ## Examples
 
@@ -59,7 +59,7 @@ The runnable fixture, the naive baseline, and the exact commands are in [verify-
 
 - Covers a flat list of removable rows. Nested trees, paginated tables, and virtualized windows need the same rule applied to their own next/previous concept and are not exercised.
 - The fixture measures focus destination and announcements' wiring, not real screen-reader output; `aria-live` politeness timing across browsers is not asserted.
-- Undo flows, server-side failures, and optimistic deletion are not covered; the skill only guarantees focus never lands on `<body>` mid-flow.
+- Undo flows, server-side failures, and optimistic deletion need their own focus checks. The fixture measures focus after each synchronous deletion handler finishes.
 - Passing the fixture does not certify every removal path; only the measured sequence is established.
 
 ## Safety and side effects

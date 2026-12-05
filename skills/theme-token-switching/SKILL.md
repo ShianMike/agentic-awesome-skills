@@ -38,11 +38,11 @@ Collect both themes' token values and every place a theme is currently applied (
 - Define the light tokens at `:root` and the dark tokens under `[data-theme="dark"]` (or the reverse default for a dark-first product). Delete the `prefers-color-scheme` token rules: the OS preference initializes the attribute once, it does not style tokens.
 - Declare `color-scheme: light` and `color-scheme: dark` on the same selectors so the browser renders form controls, scrollbars, and default widget colors per theme.
 - On load, set `data-theme` from `matchMedia('(prefers-color-scheme: dark)')` once, then leave the attribute alone: the toggle changes only the attribute, and the attribute is the single source of truth.
-- Expose the toggle's state with `aria-pressed`, and re-check text contrast in both themes — a dark theme is not "the light ramp inverted" (see `better-colors`).
+- Keep the toggle's accessible name stable and use `aria-pressed` to express whether dark theme is active. Re-check text contrast in both themes (see `better-colors`).
 
 ### 3. Verify the result
 
-Run the reference fixture's Playwright script. Under an emulated dark OS it measures: initial load renders the dark tokens and `color-scheme: dark` (OS honored once); the toggle switches to light tokens and `color-scheme: light` (user authority — the dual-mechanism baseline fails exactly here); text-to-background contrast passes WCAG AA in both themes; and the toggle reflects `aria-pressed`. Report what was not measured.
+Run the reference fixture's Playwright script. Under an emulated dark OS it checks that the initial render uses the dark tokens and `color-scheme: dark`, then the first click switches to the light tokens and `color-scheme: light`. It checks body text contrast and confirms that the “Dark theme” button keeps its accessible name and updates `aria-pressed` across both clicks. Report the states and checks actually measured.
 
 ## Examples
 
@@ -69,4 +69,5 @@ The workflow edits project frontend code (state change: `risk: critical`) only w
 
 - MDN: [`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme), [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme), [CSS custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/--*)
 - web.dev: [color-scheme](https://web.dev/articles/color-scheme)
+- WAI-ARIA Authoring Practices Guide: [Button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 - Related skills: `better-colors`, `design-token-contrast`, `design-system`, `tailwind-design-system`
