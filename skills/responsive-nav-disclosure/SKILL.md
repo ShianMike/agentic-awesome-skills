@@ -44,9 +44,11 @@ Read the existing header nav: element structure, the media query that switches l
 
 ### 3. Verify the result
 
-To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. The button's `aria-controls` identifies the panel for the desktop focus check. Use widths on either side of your breakpoint. Set the expected desktop link count from the intended navigation and scope the desktop selector to those links if the mobile and desktop link sets differ.
+To use the reference Playwright script on your project, set `page.goto` to your rendered page's URL and map `.nav-toggle` to the disclosure button, `.nav-links a` to the controlled navigation links, and `#after-nav` to the next tabbable element after the nav. Match the `matchMedia` query to your breakpoint and test widths on either side. The reference uses the button's `aria-controls` panel at both widths.
 
-In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. Check that the toggle is hidden, every expected desktop link is fully in view and uncovered, and focus lands on any one of those links while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
+For a separate desktop navigation container, keep the mobile checks on the `aria-controls` panel. In the desktop check, set `panelId` to the desktop container's ID, scope the link locator to that container's intended links, and set `expectedDesktopLinkCount` to their count. Check that the link recorded during the focus transfer belongs to that same desktop set and passes its visibility check.
+
+In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. Check that focus moves to a desktop link before the toggle hides, that the same link retains focus, and that every expected desktop link is fully in view and uncovered while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 

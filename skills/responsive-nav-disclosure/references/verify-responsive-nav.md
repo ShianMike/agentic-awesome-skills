@@ -112,11 +112,13 @@ Extract to `.tmp/nav-disclosure.html`:
 
 Key properties under test: `display: none` removes collapsed links from the tab order; one attribute (`data-open`) drives CSS and one handler syncs `aria-expanded`; the desktop media query shows the links regardless of stored state; the browser's `:focus-visible` ring is kept, with only `outline-offset` added.
 
-The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier requires all three desktop links to be visible and accepts focus on any one of them inside the panel named by the button's `aria-controls`.
+The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier accepts a focus event on any of the three links while the toggle is still rendered. After the toggle hides, it checks that the same link is focused and that all three links are visible. Both layouts use the panel named by the button's `aria-controls`.
 
 ## Verification script
 
 Extract to `.tmp/verify_nav.js` and run with a locally installed Playwright, e.g. `NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disclosure.html`. On hosts where the browser needs extra shared libraries or fonts, set `LD_LIBRARY_PATH` and `FONTCONFIG_FILE` for the run.
+
+For a project with separate desktop markup, keep the mobile locators and `aria-controls` scoped to the mobile disclosure. In the desktop check, replace `panelId` with the desktop container's ID, point the desktop link locator at its links (for example, `#desktop-nav a`), and set `expectedDesktopLinkCount` to the intended number of desktop links. The verifier then checks both the desktop link count and the recorded focus target against that container's visible links. Match the `matchMedia` query and tested widths to your breakpoint.
 
 Use a browser with Intersection Observer visibility tracking. The desktop check requires each expected link to have a rendered box fully inside the viewport and an observation that confirms it is uncovered. The observer is conservative for translucent, filtered, or transformed links. If the browser cannot report visibility, the verifier reports the desktop check as incomplete. For a project page with effects the observer cannot confirm, inspect the rendered links and record how you verified them. [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
 
@@ -199,18 +201,39 @@ async function main() {
   await button.focus();
   const toggleFocused = await button.evaluate((el) => document.activeElement === el);
   expect('375px: toggle has focus before widening', toggleFocused, toggleFocused);
+  const focusHandoff = await button.evaluateHandle((toggle) => {
+    const desktop = matchMedia('(min-width: 720px)');
+    let target = null;
+    function recordFocus(event) {
+      if (!event.isTrusted) return;
+      const { width, height } = toggle.getBoundingClientRect();
+      const toggleVisible = !toggle.hidden && width > 0 && height > 0 &&
+        getComputedStyle(toggle).visibility === 'visible';
+      target = desktop.matches && event.relatedTarget === toggle && toggleVisible ? event.target : null;
+    }
+    document.addEventListener('focus', recordFocus, true);
+    return {
+      stop() {
+        document.removeEventListener('focus', recordFocus, true);
+        return target;
+      },
+    };
+  });
   await check(page, { width: 1280, height: 800 }, async (p) => {
     await button.waitFor({ state: 'hidden' });
     const buttonBox = await button.boundingBox();
     expect('1280px: toggle is not displayed', buttonBox, buttonBox === null);
     const panelId = await button.getAttribute('aria-controls');
-    const sight = await p.locator('.nav-links a').evaluateAll((links, id) => {
+    const sight = await p.locator('.nav-links a').evaluateAll((links, { id, handoff }) => {
+      // Take the event record before waiting for rendered visibility.
+      const transitionTarget = handoff.stop();
       const panel = id ? document.getElementById(id) : null;
       const controlled = links.filter((link) => panel?.contains(link));
       const result = (confirmed) => ({
         linkCount: controlled.length,
         visibleCount: confirmed?.length ?? null,
-        focusVisible: confirmed?.includes(document.activeElement) ?? false,
+        focusVisible: transitionTarget === document.activeElement &&
+          (confirmed?.includes(transitionTarget) ?? false),
       });
       if (!controlled.length) return result([]);
       if (typeof IntersectionObserver !== 'function' ||
@@ -238,14 +261,15 @@ async function main() {
         }
         for (const link of controlled) observer.observe(link);
       });
-    }, panelId);
+    }, { id: panelId, handoff: focusHandoff });
+    await focusHandoff.dispose();
     if (sight.visibleCount === null) {
       expect('1280px: rendered visibility is incomplete', sight, false);
       return;
     }
     expect('1280px: all expected desktop navigation links are visible', sight,
       sight.linkCount === expectedDesktopLinkCount && sight.visibleCount === expectedDesktopLinkCount);
-    expect('1280px: focus moves from the toggle to a visible controlled nav link', sight, sight.focusVisible);
+    expect('1280px: focus moves to a visible controlled nav link before the toggle is hidden', sight, sight.focusVisible);
   });
 
   await browser.close();
