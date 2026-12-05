@@ -26,7 +26,7 @@ Implement a header navigation that collapses behind a toggle button below a brea
 
 - The current nav markup, the project's collapse breakpoint, and the project's styling system (plain CSS is used in the fixture; translate to the project's tokens or Tailwind utilities).
 - A Chromium/WebKit/Firefox-capable browser automation runner such as Playwright for the verification step. No network access, accounts, or external data are required; the fixture is synthetic and local.
-- Use a browser that supports Intersection Observer visibility tracking (`trackVisibility` and `IntersectionObserverEntry.isVisible`) for the automated desktop check. If you use another browser, verify rendered coverage directly or record that check as incomplete.
+- Use a browser that supports `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true` at the focus event. The later desktop check requires Intersection Observer visibility tracking (`trackVisibility` and `IntersectionObserverEntry.isVisible`). The verifier reports missing support as an incomplete check.
 
 ## How It Works
 
@@ -48,7 +48,7 @@ To use the reference Playwright script on your project, set `page.goto` to your 
 
 For a separate desktop navigation container, keep the mobile checks on the `aria-controls` panel. In the desktop check, set `panelId` to the desktop container's ID, scope the link locator to that container's intended links, and set `expectedDesktopLinkCount` to their count. Check that the link recorded during the focus transfer belongs to that same desktop set and passes its visibility check.
 
-In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. Check that focus moves to a desktop link before the toggle hides, that the same link retains focus, and that every expected desktop link is fully in view and uncovered while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
+In the fixture, at 375px the script checks initial `aria-expanded`, click toggle state and panel geometry, Enter/Space toggling, the computed focus outline, and that `Tab` from the collapsed toggle reaches the link after the nav. It then focuses the mobile toggle and widens to 1280px. At the focus event, check that the toggle and destination link have nonzero layout boxes and are visible according to CSS `visibility`. Check for nonzero opacity on both elements and their ancestors. After the toggle hides, check that focus stayed on the same link and that every expected desktop link is fully in view and uncovered while the stored state is collapsed. Report the assertions and browsers tested, including any screen-reader checks.
 
 ## Examples
 

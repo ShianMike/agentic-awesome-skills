@@ -112,7 +112,7 @@ Extract to `.tmp/nav-disclosure.html`:
 
 Key properties under test: `display: none` removes collapsed links from the tab order; one attribute (`data-open`) drives CSS and one handler syncs `aria-expanded`; the desktop media query shows the links regardless of stored state; the browser's `:focus-visible` ring is kept, with only `outline-offset` added.
 
-The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier accepts a focus event on any of the three links while the toggle is still rendered. After the toggle hides, it checks that the same link is focused and that all three links are visible. Both layouts use the panel named by the button's `aria-controls`.
+The breakpoint handler moves focus from the toggle to the first desktop link before hiding the toggle. The verifier accepts any of the three links as the destination and checks the toggle and link at the focus event. After the toggle hides, it checks that focus stayed on that link and that all three links are visible. Both layouts use the panel named by the button's `aria-controls`.
 
 ## Verification script
 
@@ -120,7 +120,9 @@ Extract to `.tmp/verify_nav.js` and run with a locally installed Playwright, e.g
 
 For a project with separate desktop markup, keep the mobile locators and `aria-controls` scoped to the mobile disclosure. In the desktop check, replace `panelId` with the desktop container's ID, point the desktop link locator at its links (for example, `#desktop-nav a`), and set `expectedDesktopLinkCount` to the intended number of desktop links. The verifier then checks both the desktop link count and the recorded focus target against that container's visible links. Match the `matchMedia` query and tested widths to your breakpoint.
 
-Use a browser with Intersection Observer visibility tracking. The desktop check requires each expected link to have a rendered box fully inside the viewport and an observation that confirms it is uncovered. The observer is conservative for translucent, filtered, or transformed links. If the browser cannot report visibility, the verifier reports the desktop check as incomplete. For a project page with effects the observer cannot confirm, inspect the rendered links and record how you verified them. [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
+The focus-event check requires `Element.checkVisibility()` with `opacityProperty: true` and `visibilityProperty: true`. At the event, both the toggle and destination link need a nonzero layout box and CSS visibility, with nonzero opacity on each element and its ancestors. The verifier reports the focus-event check as incomplete if the browser lacks the method or ignores either option. [Element.checkVisibility()](https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility)
+
+The later desktop check uses Intersection Observer visibility tracking to verify viewport intersection, clipping, and occlusion for every expected link. It also checks that focus stayed on the recorded link through the observation. The observer is conservative for translucent, filtered, or transformed links. If the browser cannot report visibility, the verifier reports the desktop check as incomplete. For a project page with effects the observer cannot confirm, inspect the rendered links and record how you verified them. [Intersection Observer visibility algorithm](https://w3c.github.io/IntersectionObserver/#calculate-visibility-algo)
 
 ```javascript
 const { chromium } = require('playwright');
@@ -203,16 +205,40 @@ async function main() {
   expect('375px: toggle has focus before widening', toggleFocused, toggleFocused);
   const focusHandoff = await button.evaluateHandle((toggle) => {
     const desktop = matchMedia('(min-width: 720px)');
+    const visibilityOptions = { opacityProperty: true, visibilityProperty: true };
+    let checksOpacity = false;
+    let checksVisibility = false;
+    // Some browsers expose the method with only the older option names.
+    if (typeof toggle.checkVisibility === 'function') {
+      toggle.checkVisibility({
+        get opacityProperty() {
+          checksOpacity = true;
+          return true;
+        },
+        get visibilityProperty() {
+          checksVisibility = true;
+          return true;
+        },
+      });
+    }
+    const supported = checksOpacity && checksVisibility;
     let target = null;
+    function hasVisibleBox(element) {
+      const { width, height } = element.getBoundingClientRect();
+      return width > 0 && height > 0 && element.checkVisibility(visibilityOptions);
+    }
     function recordFocus(event) {
       if (!event.isTrusted) return;
-      const { width, height } = toggle.getBoundingClientRect();
-      const toggleVisible = !toggle.hidden && width > 0 && height > 0 &&
-        getComputedStyle(toggle).visibility === 'visible';
-      target = desktop.matches && event.relatedTarget === toggle && toggleVisible ? event.target : null;
+      target = null;
+      const destination = event.target;
+      if (desktop.matches && event.relatedTarget === toggle && !toggle.hidden &&
+          destination instanceof Element && hasVisibleBox(toggle) && hasVisibleBox(destination)) {
+        target = destination;
+      }
     }
-    document.addEventListener('focus', recordFocus, true);
+    if (supported) document.addEventListener('focus', recordFocus, true);
     return {
+      supported,
       current: () => target,
       stop: () => document.removeEventListener('focus', recordFocus, true),
     };
@@ -231,8 +257,9 @@ async function main() {
         return {
           linkCount: controlled.length,
           visibleCount: confirmed?.length ?? null,
-          focusVisible: transitionTarget === document.activeElement &&
-            (confirmed?.includes(transitionTarget) ?? false),
+          focusVisible: handoff.supported
+            ? transitionTarget === document.activeElement && (confirmed?.includes(transitionTarget) ?? false)
+            : null,
         };
       };
       if (!controlled.length) return result([]);
@@ -262,13 +289,19 @@ async function main() {
         for (const link of controlled) observer.observe(link);
       });
     }, { id: panelId, handoff: focusHandoff });
+    if (sight.focusVisible === null) {
+      expect('1280px: focus event visibility is incomplete (Element.checkVisibility options required)', sight, false);
+    }
     if (sight.visibleCount === null) {
       expect('1280px: rendered visibility is incomplete', sight, false);
       return;
     }
     expect('1280px: all expected desktop navigation links are visible', sight,
       sight.linkCount === expectedDesktopLinkCount && sight.visibleCount === expectedDesktopLinkCount);
-    expect('1280px: focus moves to a visible controlled nav link before the toggle is hidden', sight, sight.focusVisible);
+    if (sight.focusVisible !== null) {
+      expect('1280px: focus transfers before the toggle hides and stays on a link visible at the desktop check',
+        sight, sight.focusVisible);
+    }
   }).finally(async () => {
     await focusHandoff.evaluate((handoff) => handoff.stop());
     await focusHandoff.dispose();
@@ -294,3 +327,5 @@ NODE_PATH=/path/to/playwright/node_modules node .tmp/verify_nav.js .tmp/nav-disc
 The baseline must report failures for at least the `aria-expanded`, focus-ring, and tab-order assertions; the corrected page must pass every check. If a browser run is impossible in the environment, keep the fixture for the next maintainer and state explicitly that only source review and structural validation were done.
 
 For a desktop regression check, move focus to the second link with all three links visible. This should pass. Move focus away after the toggle hides and then back before the visibility observation. The focus-transfer assertion should fail because the handoff was interrupted. Hide the first link at the desktop breakpoint and keep focus on the second. The all-links assertion should fail. Cover the focused link with an opaque overlay and check that the focus-transfer assertion fails even when the link still has DOM focus.
+
+For a focus-event regression check, set `opacity: 0` on the toggle or an ancestor at the desktop breakpoint. Then try setting `opacity: 0` on the destination link or an ancestor before calling `focus()` and restoring opacity after hiding the toggle in the same task. Each change should fail the focus-transfer assertion even when the expected desktop links pass the later visibility check.
